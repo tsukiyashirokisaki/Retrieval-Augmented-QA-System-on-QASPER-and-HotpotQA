@@ -9,3 +9,7 @@ pip install -r requirements.txt
 ```sh
 ollama run qwen3:8b
 ```
+3. Process Dataset
+```sh
+python query/process_dataset_for_eval.py
+```
