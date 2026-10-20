@@ -70,6 +70,7 @@ if __name__ == "__main__":
         for data in dataset:
             prompts = get_qasper_prompts(data)
             for i, prompt in enumerate(prompts):
+                question_id = data["qas"]["question_id"][i]
                 response = chat(prompt)
-                prediction = get_qasper_prediction(data["qas"]["question_id"][i], response)
+                prediction = get_qasper_prediction(question_id, response)
                 f.write(json.dumps(prediction) + "\n")
