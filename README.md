@@ -5,3 +5,7 @@ conda create -n db_project python=3.11 -y
 conda activate db_project
 pip install -r requirements.txt
 ```
+2. LLM serve
+```sh
+ollama run qwen3:8b
+```
