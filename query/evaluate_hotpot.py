@@ -1,3 +1,4 @@
+# https://github.com/hotpotqa/hotpot/blob/master/hotpot_evaluate_v1.py
 import sys
 import ujson as json
 import re
@@ -79,7 +80,7 @@ def update_sp(metrics, prediction, gold):
     metrics['sp_recall'] += recall
     return em, prec, recall
 
-def eval(prediction_file, gold_file):
+def eval(gold_file, prediction_file):
     with open(prediction_file) as f:
         prediction = json.load(f)
     with open(gold_file) as f:

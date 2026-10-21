@@ -40,3 +40,24 @@ def get_qasper_prediction(question_id, response):
         }
 
     return prediction
+
+import json
+
+def get_hotpot_prediction(question_id, response):
+    try:
+        result = json.loads(response)
+        prediction = {
+            "id": question_id,
+            "answer": result["answer"],
+            "sp": result["supporting_facts"]
+        }
+
+    except (json.JSONDecodeError, KeyError, TypeError) as e:
+        print(f"Failed to parse prediction for {question_id}: {e}")
+        prediction = {
+            "id": question_id,
+            "answer": "",
+            "sp": []
+        }
+
+    return prediction    

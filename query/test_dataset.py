@@ -1,6 +1,6 @@
 from datasets import load_dataset
 import json
-from llm_utils import chat, get_qasper_prediction
+from llm_utils import chat, get_qasper_prediction, get_hotpot_prediction
 
 def get_qasper_context(full_text):
     # Build paper context from sections and paragraphs
@@ -24,7 +24,7 @@ def get_qasper_prompts(data):
     qas = data["qas"]
     context = get_qasper_context(data["full_text"])
     prompts = []
-    for ques in qas["question"]:
+    for question in qas["question"]:
         prompt = f"""Answer the question using only the scientific paper below.
         
                 Paper title: {data["title"]}
@@ -36,7 +36,7 @@ def get_qasper_prompts(data):
                 {context}
         
                 Question:
-                {ques}
+                {question}
         
                 If the paper does not contain enough information, say so.
                 Answer concisely.
@@ -62,14 +62,71 @@ def get_qasper_prompts(data):
         prompts.append(prompt)
     return prompts
 
+def get_hotpot_prompt(data):
+    question = data["question"]
+    titles = data["context"]["title"]
+    sentences = data["context"]["sentences"]
 
-if __name__ == "__main__":
-    dataset = load_dataset("allenai/qasper", split="train")
-    with open("data/qasper/predictions.jsonl", "w") as f:
+    context = ""
+    for title, sents in zip(titles, sentences):
+        context += f"\nArticle: {title}\n"
+        for sent_id, sentence in enumerate(sents):
+            context += f"[{sent_id}] {sentence}\n"
+
+    prompt = f"""Answer the question using only the provided Wikipedia articles.
+
+Question: {question}
+
+Context:
+{context}
+
+Return a JSON object with exactly these fields:
+- "answer": a concise answer to the question.
+- "supporting_facts": a list of [article_title, sentence_id] pairs
+  identifying the sentences that support your answer.
+
+Use the exact article titles and zero-based sentence indices from the context.
+Include only sentences that support the answer.
+Do not use the reference answer or reference supporting facts.
+If the context does not contain enough information, say so in the answer
+and return an empty supporting_facts list.
+
+Return valid JSON only. Do not include markdown fences.
+"""
+    return prompt
+
+    
+
+def query_qasper(split="train", out_path="data/qasper/predictions.jsonl"):
+    dataset = load_dataset("allenai/qasper", split=split)
+    with open(out_path, "w") as f:
         for data in dataset:
             prompts = get_qasper_prompts(data)
             for i, prompt in enumerate(prompts):
                 question_id = data["qas"]["question_id"][i]
                 response = chat(prompt)
+                print(response)
                 prediction = get_qasper_prediction(question_id, response)
                 f.write(json.dumps(prediction) + "\n")
+                break
+
+def query_hotpot(split="train", out_path="data/hotpot/predictions.json"):
+    predictions = {
+        "answer": {},
+        "sp": {}
+    }
+    dataset = load_dataset("hotpotqa/hotpot_qa","fullwiki")[split]
+    for data in dataset:
+        prompt = get_hotpot_prompt(data)
+        response = chat(prompt)
+        prediction = get_hotpot_prediction(data["id"], response)
+        predictions["answer"][data["id"]] = prediction["answer"]
+        predictions["sp"][data["id"]] = prediction["sp"]    
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(predictions, f, indent=2, ensure_ascii=False)
+        
+
+if __name__ == "__main__":
+    query_qasper()
+    # query_hotpot()
+    
