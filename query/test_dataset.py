@@ -127,6 +127,6 @@ def query_hotpot(split="train", out_path="data/hotpot/predictions.json"):
         
 
 if __name__ == "__main__":
-    query_qasper()
-    # query_hotpot()
+    # query_qasper("train", "data/qasper/predictions.jsonl")
+    query_hotpot("train", "data/hotpot/predictions.json")
     
