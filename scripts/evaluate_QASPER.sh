@@ -1,3 +1,3 @@
-python query/evaluate_QASPER.py \
-    --gold data/QASPER/train.json \
-    --predictions data/QASPER/predictions.jsonl
+python query/evaluate_qasper.py \
+    --gold data/qasper/train.json \
+    --predictions data/qasper/predictions.jsonl

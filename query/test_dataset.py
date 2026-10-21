@@ -1,6 +1,5 @@
 from datasets import load_dataset
 import json
-import os
 from llm_utils import chat, get_qasper_prediction
 
 def get_qasper_context(full_text):
@@ -66,7 +65,7 @@ def get_qasper_prompts(data):
 
 if __name__ == "__main__":
     dataset = load_dataset("allenai/qasper", split="train")
-    with open("data/QASPER/predictions.jsonl", "w") as f:
+    with open("data/qasper/predictions.jsonl", "w") as f:
         for data in dataset:
             prompts = get_qasper_prompts(data)
             for i, prompt in enumerate(prompts):
