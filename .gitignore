@@ -209,3 +209,6 @@ __marimo__/
 # Data
 data_preprocessing\data"data_preprocessing/data/" 
 "data_preprocessing/data/" 
+
+.vscode/
+data/*
