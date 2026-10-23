@@ -73,7 +73,7 @@ def load_processed_split(
             f"Choose one of: {', '.join(sorted(VALID_DATASETS))}"
         )
 
-    folder = Path(processed_dir) / split
+    folder = Path(processed_dir) / dataset / split
 
     chunks = load_jsonl(folder / f"chunks_{dataset}.jsonl")
     questions = load_jsonl(folder / f"questions_{dataset}.jsonl")

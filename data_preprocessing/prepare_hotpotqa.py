@@ -19,7 +19,7 @@ from load_hotpotqa import load_hotpotqa
 from hotpotqa_annotations import parse_hotpot_questions, map_hotpot_supporting_facts
 
 ROOT = Path(__file__).resolve().parent
-OUT_DIR = ROOT / "data" / "processed"
+OUT_DIR = ROOT / "data" / "processed" / "hotpot"
 
 
 def stable_section_id(title):
@@ -222,8 +222,8 @@ def main():
     train_records, dev_records, test_records = load_hotpotqa()
 
     # FOR TESTING PURPOSES - REMOVE AFTER
-    #train_records = train_records[:100]
-    #dev_records = dev_records[:100]
+    train_records = train_records[:100]
+    dev_records = dev_records[:100]
 
     datasets = {
         "train": train_records,
@@ -241,7 +241,7 @@ def main():
 
         print(json.dumps(report, indent=2, ensure_ascii=False), flush=True)
         
-    print("\nFinished. Outputs are under data/processed/.")
+    print("\nFinished. Outputs are under data/processed/hotpot.")
 
 if __name__ == "__main__":
     main()

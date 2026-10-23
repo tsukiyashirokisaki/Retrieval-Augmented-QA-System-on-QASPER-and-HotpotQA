@@ -38,8 +38,8 @@ from qasper_annotations import parse_questions, map_evidence
 from config import TARGET_TOKENS, MAX_TOKENS, OVERLAP_TOKENS, TOKENIZER_NAME
 
 ROOT = Path(__file__).resolve().parent
-RAW_DIR = ROOT / "data" / "raw"
-OUT_DIR = ROOT / "data" / "processed"
+RAW_DIR = ROOT / "data" / "raw" / "qasper"
+OUT_DIR = ROOT / "data" / "processed" / "qasper"
 
 TRAIN_FILE = RAW_DIR / "qasper-train-v0.3.json"
 DEV_FILE = RAW_DIR / "qasper-dev-v0.3.json"
@@ -145,7 +145,7 @@ def main() -> None:
 
         print(json.dumps(report, indent=2, ensure_ascii=False))
 
-    print("\nFinished. Outputs are under data/processed/.")
+    print("\nFinished. Outputs are under data/processed/qasper.")
 
 
 if __name__ == "__main__":

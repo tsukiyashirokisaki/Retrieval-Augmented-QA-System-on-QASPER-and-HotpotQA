@@ -11,7 +11,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 ROOT = Path(__file__).resolve().parent
-RAW_DIR = ROOT / "data" / "raw"
+RAW_DIR = ROOT / "data" / "raw" / "hotpot"
 
 BASE_URL = (
     "https://huggingface.co/datasets/hotpotqa/hotpot_qa"
