@@ -11,23 +11,68 @@ from typing import Any
 
 from text_utils import normalize_text, normalize_for_match
 
-def extract_answer_payload(answer_record: Any) -> tuple[dict[str, Any], str | None]:
+def extract_answer_payload(answer_record: Any) -> list[tuple[dict[str, Any], str | None]]:
     """Support official nested QASPER answer annotations and flatter exports"""
     if not isinstance(answer_record, dict):
-        return {}, None
+        return []
     
-    annotation_id = answer_record.get("annotation_id")
+    annotation_ids = answer_record.get("annotation_id")
     payload = answer_record.get("answer")
 
+    if isinstance(annotation_ids, list):
+        ids = annotation_ids
+    elif annotation_ids is not None:
+        ids = [annotation_ids]
+    else:
+        ids = []
+
     if isinstance(payload, dict):
-        return payload, normalize_text(annotation_id) or None
-    
-    # Flat shape: annotation fields live directly on the record
-    return answer_record, normalize_text(annotation_id) or None
+        payloads = [payload]
+    elif isinstance(payload, list):
+        payloads = payload
+    else:
+        payloads = []
+
+    results = []
+    for i, item in enumerate(payloads):
+        if not isinstance(item, dict):
+            continue
+
+        annotation_id = ids[i] if i < len(ids) else None
+        results.append((item, str(annotation_id) if annotation_id is not None else None))
+
+    return results
 
 
 def parse_questions(paper: dict[str, Any], doc_id: str) -> list[dict[str, Any]]:
     records = paper.get("qas") or paper.get("questions") or []
+
+    # Normalize different QASPER export formats to a list of question records
+    if isinstance(records, dict):
+        question_values = records.get("question")
+        if isinstance(question_values, list):
+            count = len(question_values)
+            normalized_records = []
+
+            for i in range(count):
+                item = {}
+                for key, value in records.items():
+                    if isinstance(value, list) and len(value) == count:
+                        item[key] = value[i]
+                    else:
+                        item[key] = value
+                normalized_records.append(item)
+
+            records = normalized_records
+
+        # Alternative format: dictionary keyed by question ID
+        elif records and all(isinstance(v, dict) for v in records.values()):
+            records = [
+                {"question_id": key, **value}
+                for key, value in records.items()
+            ]
+        else:
+            records = []
 
     if not isinstance(records, list):
         return []
@@ -50,36 +95,33 @@ def parse_questions(paper: dict[str, Any], doc_id: str) -> list[dict[str, Any]]:
         if isinstance(raw_answers, dict):
             raw_answers = [raw_answers]
 
-        answers: list[dict[str, Any]] = []
+        answers = []
 
-        # Each answer
         for a_index, raw_answer in enumerate(raw_answers if isinstance(raw_answers, list) else []):
-            payload, annotation_id = extract_answer_payload(raw_answer)
-            if not payload:
-                continue
+            payloads = extract_answer_payload(raw_answer)
 
-            spans = payload.get("extractive_spans") or []
-            if isinstance(spans, str):
-                spans = [spans]
+            for payload, annotation_id in payloads:
+                spans = payload.get("extractive_spans") or []
+                evidence = payload.get("evidence") or []
+                highlights = payload.get("highlighted_evidence") or []
 
-            evidence = payload.get("evidence") or []
-            if isinstance(evidence, str):
-                evidence = [evidence]
+                if isinstance(spans, str):
+                    spans = [spans]
+                if isinstance(evidence, str):
+                    evidence = [evidence]
+                if isinstance(highlights, str):
+                    highlights = [highlights]
 
-            highlights = payload.get("highlighted_evidence") or []
-            if isinstance(highlights, str):
-                highlights = [highlights]
-
-            answers.append({
-                "annotation_id": annotation_id,
-                "unanswerable": bool(payload.get("unanswerable", False)),
-                "yes_no": payload.get("yes_no"),
-                "extractive_spans": [normalize_text(x) for x in spans if normalize_text(x)],
-                "free_form_answer": normalize_text(payload.get("free_form_answer")),
-                "evidence": [normalize_text(x) for x in evidence if normalize_text(x)],
-                "highlighted_evidence": [normalize_text(x) for x in highlights if normalize_text(x)],
-                "answer_record_index": a_index,
-            })
+                answers.append({
+                    "annotation_id": annotation_id,
+                    "unanswerable": bool(payload.get("unanswerable", False)),
+                    "yes_no": payload.get("yes_no"),
+                    "extractive_spans": [normalize_text(x) for x in spans if normalize_text(x)],
+                    "free_form_answer": normalize_text(payload.get("free_form_answer")),
+                    "evidence": [normalize_text(x) for x in evidence if normalize_text(x)],
+                    "highlighted_evidence": [normalize_text(x) for x in highlights if normalize_text(x)],
+                    "answer_record_index": a_index,
+                })
 
         output.append({
             "question_id": qid,
