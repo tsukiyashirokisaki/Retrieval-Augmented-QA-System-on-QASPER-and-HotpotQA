@@ -86,9 +86,9 @@ def prepare_split( split_name: str, papers: dict[str, Any], tokenizer) -> dict[s
         evidence_matched += n_matched
 
     out_split = OUT_DIR / split_name
-    n_chunks = write_jsonl(out_split / "chunks.jsonl", chunks_out)
-    n_questions = write_jsonl(out_split / "questions.jsonl", questions_out)
-    n_evidence = write_jsonl(out_split / "evidence_chunk_map.jsonl", evidence_out)
+    n_chunks = write_jsonl(out_split / "chunks_qasper.jsonl", chunks_out)
+    n_questions = write_jsonl(out_split / "questions_qasper.jsonl", questions_out)
+    n_evidence = write_jsonl(out_split / "evidence_chunk_map_qasper.jsonl", evidence_out)
 
     report = {
         "split": split_name,
@@ -120,7 +120,7 @@ def prepare_split( split_name: str, papers: dict[str, Any], tokenizer) -> dict[s
 
     out_split.mkdir(parents=True, exist_ok=True)
 
-    with (out_split / "preprocessing_report.json").open("w", encoding="utf-8") as f:
+    with (out_split / "preprocessing_report_qasper.json").open("w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
 
     return report
@@ -134,7 +134,7 @@ def main() -> None:
 
     datasets = [
         ("train", train_data),
-        ("validation", dev_data),
+        ("dev", dev_data),
         ("test", test_data)
     ]
 

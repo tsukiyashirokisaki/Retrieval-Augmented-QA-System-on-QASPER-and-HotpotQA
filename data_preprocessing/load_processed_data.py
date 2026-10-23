@@ -1,6 +1,6 @@
 
 """
-Load preprocessed QASPER data
+Load preprocessed QASPER or HotpotQA data
 
 Expected files under data/processed/<split>/:
     chunks.jsonl
@@ -13,7 +13,7 @@ PLEASE USE TO LOAD THE DATA LIKE THIS:
 
 from load_processed_data import load_processed_split
 
-data = load_processed_split("train")
+data = load_processed_split("train", dataset="hotpot"/"qasper")
 
 chunks = data["chunks"]
 
@@ -32,6 +32,8 @@ from pathlib import Path
 # Locate the processed data directory relative to this file
 ROOT = Path(__file__).resolve().parent
 PROCESSED_DIR = ROOT / "data" / "processed"
+
+VALID_DATASETS = {"hotpot", "qasper"}
 
 
 def load_jsonl(path: Path) -> list[dict]:
@@ -58,56 +60,62 @@ def load_jsonl(path: Path) -> list[dict]:
 
 def load_processed_split(
     split: str,
+    dataset: str = "qasper",
     processed_dir: Path = PROCESSED_DIR,
 ) -> dict:
-    """Load all processed outputs for one split"""
+    """Load processed outputs for one dataset and split"""
 
-    folder = processed_dir / split
+    dataset = dataset.lower()
 
-    chunks = load_jsonl(folder / "chunks.jsonl")
-    questions = load_jsonl(folder / "questions.jsonl")
-    evidence = load_jsonl(folder / "evidence_chunk_map.jsonl")
+    if dataset not in VALID_DATASETS:
+        raise ValueError(
+            f"Unknown dataset {dataset!r}. "
+            f"Choose one of: {', '.join(sorted(VALID_DATASETS))}"
+        )
 
-    report_path = folder / "preprocessing_report.json"
+    folder = Path(processed_dir) / split
+
+    chunks = load_jsonl(folder / f"chunks_{dataset}.jsonl")
+    questions = load_jsonl(folder / f"questions_{dataset}.jsonl")
+    evidence = load_jsonl(folder / f"evidence_chunk_map_{dataset}.jsonl")
+
+    report_path = folder / f"preprocessing_report_{dataset}.json"
+
+    if not report_path.exists():
+        raise FileNotFoundError(f"File not found: {report_path}")
+
     with report_path.open("r", encoding="utf-8") as file:
         report = json.load(file)
 
     # Check that every chunk has an ID
-    chunk_ids = {chunk.get("chunk_id") for chunk in chunks}
+    chunk_ids = [chunk.get("chunk_id") for chunk in chunks]
 
-    if None in chunk_ids:
+    if any(not chunk_id for chunk_id in chunk_ids):
         raise ValueError("Some chunks are missing chunk_id.")
+
+    if len(chunk_ids) != len(set(chunk_ids)):
+        raise ValueError("Duplicate chunk_id values found.")
+
+    chunk_id_set = set(chunk_ids)
 
     # Check that evidence mappings reference existing chunks
     for row in evidence:
-        for chunk_id in row.get("matched_chunk_ids", []):
-            if chunk_id not in chunk_ids:
+        referenced_ids = (
+            row.get("matched_chunk_ids", [])
+            or row.get("evidence_chunk_ids", [])
+        )
+
+        for chunk_id in referenced_ids:
+            if chunk_id not in chunk_id_set:
                 raise ValueError(
                     f"Evidence references unknown chunk ID: {chunk_id}"
                 )
 
     return {
+        "dataset": dataset,
         "split": split,
         "chunks": chunks,
         "questions": questions,
         "evidence": evidence,
         "report": report,
     }
-
-
-if __name__ == "__main__":
-    for split_name in ("train", "validation", "test"):
-        split_path = PROCESSED_DIR / split_name
-
-        if not split_path.exists():
-            print(f"Skipping {split_name}: output directory not found.")
-            continue
-
-        data = load_processed_split(split_name)
-
-        print(f"\n{split_name.upper()}")
-        print(f"Chunks:    {len(data['chunks'])}")
-        print(f"Questions: {len(data['questions'])}")
-        print(f"Evidence:  {len(data['evidence'])}")
-
-    print("\nProcessed data loading check complete.")
