@@ -1,1 +1,0 @@
-python -m scripts.run_midpoint_demo --method dense --model qwen3-embedding:8b
