@@ -80,7 +80,31 @@ Use `"train"`, `"dev"`, or `"test"` as the split name when that split has been g
 
 Refer to the comments and documentation at the top of `load_processed_data.py` for details about the loader's arguments and returned data.
 
-## 5. Process the Evaluation Dataset
+## 5. Test Retrieval
+
+To test retrieval on preprocessed dataset questions:
+
+```sh
+python data_preprocessing/prepare_qasper.py
+python run_retrieval.py --dataset qasper --split dev --method bm25 --limit 5
+
+python data_preprocessing/prepare_hotpotqa.py
+python run_retrieval.py --dataset hotpot --split dev --method all --limit 20
+```
+
+The runner loads saved chunks through `load_processed_split()` and joins evidence
+by question ID. QASPER searches within each question's paper; HotpotQA searches
+all chunks in the selected split. QASPER annotations are combined into one set
+of relevant chunk IDs per question. Questions without mapped evidence run but
+are excluded from metric averages. Use `--limit 0` for all questions.
+The default data root is `data_preprocessing/data/processed/`; override it with
+`--processed-dir`. Full results and Recall/Precision/MRR at k are saved under
+`artifacts/dataset_retrieval/<dataset>/<split>/`, replacing the previous run.
+BM25 runs locally. Dense/hybrid require Ollama and `qwen3-embedding:8b`
+(`ollama pull qwen3-embedding:8b`). Current HotpotQA preprocessing caps train/dev
+at 100 records; remove the temporary cap in `prepare_hotpotqa.py` for a full run.
+
+## 6. Process the Evaluation Dataset
 
 Prepare the dataset used by the evaluation pipeline:
 
@@ -88,7 +112,7 @@ Prepare the dataset used by the evaluation pipeline:
 python query/process_dataset_for_eval.py
 ```
 
-## 6. Run Experiments
+## 7. Run Experiments
 
 Run the experiment script:
 
@@ -96,7 +120,7 @@ Run the experiment script:
 python query/test_dataset.py
 ```
 
-## 7. Evaluate Results
+## 8. Evaluate Results
 
 Run the evaluation scripts for QASPER and HotpotQA:
 
