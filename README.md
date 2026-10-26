@@ -76,7 +76,7 @@ texts = [chunk["text"] for chunk in chunks]
 chunk_ids = [chunk["chunk_id"] for chunk in chunks]
 ```
 
-Use `"train"`, `"dev"`, or `"test"` as the split name when that split has been generated for the selected dataset.
+Use `"train"`, `"validation"`, or `"test"` as the split name when that split has been generated for the selected dataset.
 
 Refer to the comments and documentation at the top of `load_processed_data.py` for details about the loader's arguments and returned data.
 
@@ -86,10 +86,10 @@ To test retrieval on preprocessed dataset questions:
 
 ```sh
 python data_preprocessing/prepare_qasper.py
-python run_retrieval.py --dataset qasper --split dev --method bm25 --limit 5
+python run_retrieval.py --dataset qasper --split validation --method bm25 --limit 5
 
 python data_preprocessing/prepare_hotpotqa.py
-python run_retrieval.py --dataset hotpot --split dev --method all --limit 20
+python run_retrieval.py --dataset hotpot --split validation --method all --limit 20
 ```
 
 The runner loads saved chunks through `load_processed_split()` and joins evidence

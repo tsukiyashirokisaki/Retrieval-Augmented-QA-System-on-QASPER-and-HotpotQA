@@ -28,7 +28,7 @@ def main():
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", choices=["qasper", "hotpot"], default="qasper")
-    parser.add_argument("--split", choices=["train", "dev", "test"], default="dev")
+    parser.add_argument("--split", choices=["train", "validation", "test"], default="validation")
     parser.add_argument("--processed-dir", type=Path, default=PROCESSED_DIR)
     parser.add_argument("--method", choices=["bm25", "dense", "hybrid", "all"], default="bm25")
     parser.add_argument("--limit", type=int, default=5, help="Questions to run; 0 means all")
