@@ -134,7 +134,7 @@ def main() -> None:
 
     datasets = [
         ("train", train_data),
-        ("val", dev_data),
+        ("validation", dev_data),
         ("test", test_data)
     ]
 

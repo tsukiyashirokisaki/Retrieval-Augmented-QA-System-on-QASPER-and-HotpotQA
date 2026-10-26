@@ -26,7 +26,7 @@ DATA_FILES = {
         "filename": "qasper-train-v0.3.json",
         "parquet": f"{QASPER_BASE_URL}/train-00000-of-00001.parquet",
     },
-    "val": {
+    "validation": {
         "filename": "qasper-dev-v0.3.json",
         "parquet": f"{QASPER_BASE_URL}/validation-00000-of-00001.parquet",
     },
@@ -127,7 +127,7 @@ def load_qasper(
             validate_qasper_file(path)
             with path.open("r", encoding="utf-8") as f:
                 loaded[split] = json.load(f)
-        return loaded["train"], loaded["val"], loaded["test"]
+        return loaded["train"], loaded["validation"], loaded["test"]
 
     data_files = {
         split: metadata["parquet"]
@@ -169,4 +169,4 @@ def load_qasper(
         validate_qasper_file(destination)
         loaded[split] = records
 
-    return loaded["train"], loaded["val"], loaded["test"]
+    return loaded["train"], loaded["validation"], loaded["test"]

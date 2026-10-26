@@ -28,7 +28,7 @@ DATA_FILES = {
             "fullwiki/train-00001-of-00002.parquet",
         ],
     },
-    "val": {
+    "validation": {
         "filename": "hotpot_dev_distractor_v1.json",
         "files": [
             "distractor/validation-00000-of-00001.parquet",
@@ -193,4 +193,4 @@ def load_hotpotqa():
         with path.open("r", encoding="utf-8") as f:
             loaded[name] = json.load(f)
 
-    return loaded["train"], loaded["val"], loaded["test"]
+    return loaded["train"], loaded["validation"], loaded["test"]

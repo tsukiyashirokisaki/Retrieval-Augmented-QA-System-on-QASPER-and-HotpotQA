@@ -211,8 +211,8 @@ def main():
     parser.add_argument(
         "--splits",
         nargs="+",
-        choices=["train", "val", "test"],
-        default=["train", "val"],
+        choices=["train", "validation", "test"],
+        default=["train", "validation"],
         help="Which dataset splits to preprocess.",
     )
 
@@ -227,7 +227,7 @@ def main():
 
     datasets = {
         "train": train_records,
-        "val": dev_records,
+        "validation": dev_records,
         "test": test_records,
     }
 
