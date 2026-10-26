@@ -3,10 +3,10 @@
 TOKENIZER_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
 # Target number of tokens per chunk
-TARGET_TOKENS = 256
+TARGET_TOKENS = 200
 
 # Maximum allowed number of tokens per chunk
-MAX_TOKENS = 384
+MAX_TOKENS = 256
 
 # Number of overlapping tokens between consecutive chunks when splitting long paragraphs
-OVERLAP_TOKENS = 48
+OVERLAP_TOKENS = 40

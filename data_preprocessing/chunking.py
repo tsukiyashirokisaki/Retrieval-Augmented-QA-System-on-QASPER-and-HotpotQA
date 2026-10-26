@@ -14,35 +14,44 @@ from config import TARGET_TOKENS, MAX_TOKENS, OVERLAP_TOKENS
 from text_utils import normalize_text, normalize_for_match
 
 def token_count(tokenizer, text: str) -> int:
-    return len(tokenizer.encode(text, add_special_tokens=False))
+    return len(tokenizer.tokenize(text))
 
 
 def split_long_paragraph(tokenizer, paragraph: str, overlap: int = OVERLAP_TOKENS) -> list[str]:
-    """Split one oversized paragraph into overlapping token windows"""
+    """Split a paragraph into overlapping token windows."""
 
-    # Checks to see if the paragraph fits within the limit already
-    token_ids = tokenizer.encode(paragraph, add_special_tokens=False)
-    if len(token_ids) <= MAX_TOKENS:
+    tokens = tokenizer.tokenize(paragraph)
+
+    if len(tokens) <= MAX_TOKENS:
         return [paragraph]
 
-    # How for to move each window
+    # How far to move each window
     step = max(1, MAX_TOKENS - max(0, overlap))
     windows: list[str] = []
 
-    for start in range(0, len(token_ids), step):
-        piece_ids = token_ids[start:start + MAX_TOKENS]
+    for start in range(0, len(tokens), step):
+        piece_ids = tokens[start:start + MAX_TOKENS]
 
         # No more tokens
         if not piece_ids:
             break
 
-        piece = normalize_text(tokenizer.decode(piece_ids, skip_special_tokens=True))
+        piece_ids = tokenizer.convert_tokens_to_ids(piece_ids)
+        piece = normalize_text(tokenizer.decode(piece_ids, skip_special_tokens=True, clean_up_tokenization_spaces=False))
 
         if piece:
+            # Verify the decoded text still respects the limit
+            if len(piece_ids) > MAX_TOKENS:
+                # Retry with a smaller window rather than stopping preprocessing
+                safe_size = MAX_TOKENS - 8
+                safe_ids = tokenizer.convert_tokens_to_ids(
+                    piece_ids[:safe_size]
+                )
+                piece = normalize_text(tokenizer.decode(safe_ids, skip_special_tokens=True,clean_up_tokenization_spaces=False))
             windows.append(piece)
 
         # Reached the end of the paragraph
-        if start + MAX_TOKENS >= len(token_ids):
+        if start + MAX_TOKENS >= len(tokens):
             break
 
     return windows
