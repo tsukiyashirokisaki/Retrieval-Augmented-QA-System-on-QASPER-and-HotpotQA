@@ -76,7 +76,7 @@ texts = [chunk["text"] for chunk in chunks]
 chunk_ids = [chunk["chunk_id"] for chunk in chunks]
 ```
 
-Use `"train"`, `"dev"`, or `"test"` as the split name when that split has been generated for the selected dataset.
+Use `"train"`, `"val"`, or `"test"` as the split name when that split has been generated for the selected dataset.
 
 Refer to the comments and documentation at the top of `load_processed_data.py` for details about the loader's arguments and returned data.
 
