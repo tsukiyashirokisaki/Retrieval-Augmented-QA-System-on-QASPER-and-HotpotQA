@@ -21,37 +21,52 @@ def split_long_paragraph(tokenizer, paragraph: str, overlap: int = OVERLAP_TOKEN
     """Split a paragraph into overlapping token windows."""
 
     tokens = tokenizer.tokenize(paragraph)
+    token_ids = tokenizer.convert_tokens_to_ids(tokens)
 
-    if len(tokens) <= MAX_TOKENS:
+    # Check the actual encoded length, including special tokens
+    if len(token_ids) + tokenizer.num_special_tokens_to_add(pair=False) <= MAX_TOKENS:
         return [paragraph]
 
-    # How far to move each window
-    step = max(1, MAX_TOKENS - max(0, overlap))
+    # Reserve room for special tokens in each window
+    special_tokens = tokenizer.num_special_tokens_to_add(pair=False)
+    window_size = MAX_TOKENS - special_tokens
+
+    if window_size <= 0:
+        raise ValueError("MAX_TOKENS must exceed the number of special tokens.")
+
+    step = max(1, window_size - max(0, overlap))
     windows: list[str] = []
 
-    for start in range(0, len(tokens), step):
-        piece_ids = tokens[start:start + MAX_TOKENS]
+    for start in range(0, len(token_ids), step):
+        piece_ids = token_ids[start:start + window_size]
 
         # No more tokens
         if not piece_ids:
             break
 
-        piece_ids = tokenizer.convert_tokens_to_ids(piece_ids)
-        piece = normalize_text(tokenizer.decode(piece_ids, skip_special_tokens=True, clean_up_tokenization_spaces=False))
+        piece = tokenizer.decode(piece_ids, skip_special_tokens=True, clean_up_tokenization_spaces=False).strip()
+
+        # Ensure decoding and retokenization don't exceed the limit
+        while piece:
+            actual_ids = tokenizer(piece, add_special_tokens=True, truncation=False)["input_ids"]
+
+            if len(actual_ids) <= MAX_TOKENS:
+                break
+
+            piece_ids = piece_ids[:-1]
+            if not piece_ids:
+                piece = ""
+                break
+
+            piece = tokenizer.decode(piece_ids, skip_special_tokens=True, clean_up_tokenization_spaces=False).strip()
+
+        piece = normalize_text(piece)
 
         if piece:
-            # Verify the decoded text still respects the limit
-            if len(piece_ids) > MAX_TOKENS:
-                # Retry with a smaller window rather than stopping preprocessing
-                safe_size = MAX_TOKENS - 8
-                safe_ids = tokenizer.convert_tokens_to_ids(
-                    piece_ids[:safe_size]
-                )
-                piece = normalize_text(tokenizer.decode(safe_ids, skip_special_tokens=True,clean_up_tokenization_spaces=False))
             windows.append(piece)
 
-        # Reached the end of the paragraph
-        if start + MAX_TOKENS >= len(tokens):
+        # Reached the end of the window
+        if start + window_size >= len(token_ids):
             break
 
     return windows
