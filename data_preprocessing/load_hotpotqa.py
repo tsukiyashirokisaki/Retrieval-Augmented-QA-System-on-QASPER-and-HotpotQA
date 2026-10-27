@@ -28,8 +28,8 @@ DATA_FILES = {
             "fullwiki/train-00001-of-00002.parquet",
         ],
     },
-    "dev": {
-        "filename": "hotpot_dev_distractor_v1.json",
+    "validation": {
+        "filename": "hotpot_validation_distractor_v1.json",
         "files": [
             "distractor/validation-00000-of-00001.parquet",
         ],
@@ -184,7 +184,7 @@ def download_split(name: str, metadata: dict) -> Path:
 
 
 def load_hotpotqa():
-    """Download all configured splits and return train, dev, test lists"""
+    """Download all configured splits and return train, validation, test lists"""
 
     loaded = {}
 
@@ -193,4 +193,4 @@ def load_hotpotqa():
         with path.open("r", encoding="utf-8") as f:
             loaded[name] = json.load(f)
 
-    return loaded["train"], loaded["dev"], loaded["test"]
+    return loaded["train"], loaded["validation"], loaded["test"]

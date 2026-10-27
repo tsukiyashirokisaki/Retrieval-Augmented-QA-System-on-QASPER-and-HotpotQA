@@ -211,23 +211,23 @@ def main():
     parser.add_argument(
         "--splits",
         nargs="+",
-        choices=["train", "dev", "test"],
-        default=["train", "dev"],
+        choices=["train", "validation", "test"],
+        default=["train", "validation"],
         help="Which dataset splits to preprocess.",
     )
 
     args = parser.parse_args()
 
     # The updated loader downloads/caches the files and returns a tuple.
-    train_records, dev_records, test_records = load_hotpotqa()
+    train_records, validation_records, test_records = load_hotpotqa()
 
     # FOR TESTING PURPOSES - REMOVE AFTER
     train_records = train_records[:100]
-    dev_records = dev_records[:100]
+    validation_records = validation_records[:100]
 
     datasets = {
         "train": train_records,
-        "dev": dev_records,
+        "validation": validation_records,
         "test": test_records,
     }
 

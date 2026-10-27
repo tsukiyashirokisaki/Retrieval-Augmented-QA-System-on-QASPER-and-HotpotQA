@@ -26,8 +26,8 @@ DATA_FILES = {
         "filename": "qasper-train-v0.3.json",
         "parquet": f"{QASPER_BASE_URL}/train-00000-of-00001.parquet",
     },
-    "dev": {
-        "filename": "qasper-dev-v0.3.json",
+    "validation": {
+        "filename": "qasper-validation-v0.3.json",
         "parquet": f"{QASPER_BASE_URL}/validation-00000-of-00001.parquet",
     },
     "test": {
@@ -104,10 +104,10 @@ def load_qasper(
     force_download: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """
-    Ensure train, dev, and test JSON files exist and validate them
+    Ensure train, validation, and test JSON files exist and validate them
 
     Returns:
-        (train_data, dev_data, test_data), each a mapping of paper key to paper record
+        (train_data, validation_data, test_data), each a mapping of paper key to paper record
     """
     raw_dir = Path(raw_dir)
     raw_dir.mkdir(parents=True, exist_ok=True)
@@ -127,7 +127,7 @@ def load_qasper(
             validate_qasper_file(path)
             with path.open("r", encoding="utf-8") as f:
                 loaded[split] = json.load(f)
-        return loaded["train"], loaded["dev"], loaded["test"]
+        return loaded["train"], loaded["validation"], loaded["test"]
 
     data_files = {
         split: metadata["parquet"]
@@ -169,4 +169,4 @@ def load_qasper(
         validate_qasper_file(destination)
         loaded[split] = records
 
-    return loaded["train"], loaded["dev"], loaded["test"]
+    return loaded["train"], loaded["validation"], loaded["test"]

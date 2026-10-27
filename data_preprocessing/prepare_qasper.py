@@ -3,7 +3,7 @@ Prepare QASPER JSON files for RAG indexing
 
 Expected inputs:
   data/raw/qasper-train-v0.3.json
-  data/raw/qasper-dev-v0.3.json
+  data/raw/qasper-validation-v0.3.json
   data/raw/qasper-test-v0.3.json
 
 Outputs (per split):
@@ -42,7 +42,7 @@ RAW_DIR = ROOT / "data" / "raw" / "qasper"
 OUT_DIR = ROOT / "data" / "processed" / "qasper"
 
 TRAIN_FILE = RAW_DIR / "qasper-train-v0.3.json"
-DEV_FILE = RAW_DIR / "qasper-dev-v0.3.json"
+VALIDATION_FILE = RAW_DIR / "qasper-validation-v0.3.json"
 TEST_FILE = RAW_DIR / "qasper-test-v0.3.json"
 
 
@@ -130,11 +130,11 @@ def main() -> None:
     print(f"Loading tokenizer: {TOKENIZER_NAME}")
     tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_NAME)
 
-    train_data, dev_data, test_data = load_qasper()
+    train_data, validation_data, test_data = load_qasper()
 
     datasets = [
         ("train", train_data),
-        ("dev", dev_data),
+        ("validation", validation_data),
         ("test", test_data)
     ]
 
