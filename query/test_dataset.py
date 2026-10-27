@@ -103,7 +103,7 @@ def query_qasper(split="train", out_path="data/qasper/predictions.jsonl"):
         for data in dataset:
             prompts = get_qasper_prompts(data)
             for i, prompt in enumerate(prompts):
-                question_id = data["qas"]["question_id"][i]
+                question_id = data["qas"]["question_id"][i] # type: ignore
                 response = chat(prompt)
                 print(response)
                 prediction = get_qasper_prediction(question_id, response)
@@ -115,13 +115,13 @@ def query_hotpot(split="train", out_path="data/hotpot/predictions.json"):
         "answer": {},
         "sp": {}
     }
-    dataset = load_dataset("hotpotqa/hotpot_qa","fullwiki")[split]
+    dataset = load_dataset("hotpotqa/hotpot_qa","fullwiki", split=split)
     for data in dataset:
         prompt = get_hotpot_prompt(data)
         response = chat(prompt)
-        prediction = get_hotpot_prediction(data["id"], response)
-        predictions["answer"][data["id"]] = prediction["answer"]
-        predictions["sp"][data["id"]] = prediction["sp"]    
+        prediction = get_hotpot_prediction(data["id"], response) # type: ignore
+        predictions["answer"][data["id"]] = prediction["answer"] # type: ignore
+        predictions["sp"][data["id"]] = prediction["sp"]     # type: ignore
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(predictions, f, indent=2, ensure_ascii=False)
         

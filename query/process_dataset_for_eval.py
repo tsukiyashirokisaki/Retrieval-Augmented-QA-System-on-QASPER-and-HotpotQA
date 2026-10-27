@@ -5,19 +5,19 @@ def process_qasper():
     dataset = load_dataset("allenai/qasper")
     root = "data/qasper/"
     os.makedirs(root, exist_ok=True)
-    for split in dataset.keys():
+    for split in dataset.keys(): # type: ignore
         with open(os.path.join(root, split + ".json"), "w") as f:
-            json.dump(dataset[split].to_list(), f, indent=2)
+            json.dump(dataset[split].to_list(), f, indent=2) # type: ignore
     
 def process_hotpot():
     dataset = load_dataset("hotpotqa/hotpot_qa","fullwiki")
     root = "data/hotpot/"
     os.makedirs(root, exist_ok=True)
-    for split in dataset.keys():
+    for split in dataset.keys(): # type: ignore
         gold = []
-        for item in dataset[split]:
-            question_id = item["id"]
-            sf = item["supporting_facts"]
+        for item in dataset[split]: # type: ignore
+            question_id = item["id"] # type: ignore
+            sf = item["supporting_facts"] # type: ignore
 
             supporting_facts = [
                 [title, sent_id]
@@ -26,7 +26,7 @@ def process_hotpot():
 
             gold.append({
                 "_id": question_id,
-                "answer": item["answer"],
+                "answer": item["answer"], # type: ignore
                 "supporting_facts": supporting_facts
             })
         
