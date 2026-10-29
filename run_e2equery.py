@@ -1,11 +1,11 @@
 from pathlib import Path
-
 from datasets import load_dataset
 import json
 from data_preprocessing.load_processed_data import PROCESSED_DIR, load_processed_split
 from query.llm_utils import chat, get_qasper_prediction, get_hotpot_prediction
 from retrieval.pipeline import RetrievalPipeline
 from run_retrieval import prepare_inputs
+import time
 
 def get_qasper_context(full_text):
     # Build paper context from sections and paragraphs
@@ -25,15 +25,16 @@ def get_qasper_context(full_text):
     return paper_context
 
 
-def get_qasper_prompts(data):
+def get_qasper_prompts(data, evidence_max_len=250):
     qas = data["qas"]
-    context = get_qasper_context(data["full_text"])
     prompts = []
+    full_evidences = []
     for question in qas["question"]:
         hits = pipeline.search(question, top_k=top_k, method=method,
                                                 document_id=data.get("id") if dataset == "qasper" else None,
                                                 candidate_k=candidate_k)
-        evidences = "\n".join([f"{i+1}. " + hits[i]['text'][:250] for i in range(top_k)] )
+        evidence = "\n".join([f"{i}. " + hits[i]['text'][:evidence_max_len] for i in range(top_k)] )
+        full_evidences.append([f"{i}. " + hits[i]['text'] for i in range(top_k)])
         
         prompt = f"""Answer the question using only the scientific paper below.
         
@@ -43,7 +44,7 @@ Abstract:
 {data["abstract"]}
 
 Evidences:
-{evidences}
+{evidence}
 
 Question:
 {question}
@@ -54,23 +55,18 @@ Answer concisely.
 Return valid JSON with exactly these fields:
 {{
 "predicted_answer": "A concise answer",
-"predicted_evidence": [
-    "Exact supporting text copied from the paper1",
-    "Exact supporting text copied from the paper2"
-]
+"predicted_evidence": [1,3]
 }}
 
 Requirements:
 - Use only the paper.
-- Copy evidence verbatim.
+- Return Evidence Index.
 - Return an empty evidence list if no supporting evidence is found.
 - If the question is unanswerable, say so.
 - Do not include Markdown fences or text outside the JSON.
-
-/no_think
-                """
+"""
         prompts.append(prompt)
-    return prompts
+    return prompts, full_evidences
 
 def get_hotpot_prompt(data):
     question = data["question"]
@@ -111,15 +107,15 @@ def query_qasper(split="train", out_path="data/qasper/predictions.jsonl"):
     dataset = load_dataset("allenai/qasper", split=split)
     with open(out_path, "w") as f:
         for data in dataset:
-            prompts = get_qasper_prompts(data)
-            for i, prompt in enumerate(prompts):
+            prompts, full_evidences = get_qasper_prompts(data)
+            for i, (prompt, full_evidence) in enumerate(zip(prompts, full_evidences)):
+                start_time = time.time()
                 question_id = data["qas"]["question_id"][i] # type: ignore
-                print(prompt)
                 response = chat(prompt)
-                print(response)
-                prediction = get_qasper_prediction(question_id, response)
+                prediction = get_qasper_prediction(question_id, response, full_evidence)
                 f.write(json.dumps(prediction) + "\n")
-                return 
+                end_time = time.time()
+                print(end_time - start_time)
 
 def query_hotpot(split="train", out_path="data/hotpot/predictions.json"):
     predictions = {
@@ -150,6 +146,7 @@ if __name__ == "__main__":
     top_k = 5
     method = "bm25"
     candidate_k = 20
+    evidence_max_len = 250
     
                     
     query_qasper("train", "data/qasper/predictions.jsonl")

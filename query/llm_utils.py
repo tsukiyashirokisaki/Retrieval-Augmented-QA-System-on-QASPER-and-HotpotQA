@@ -14,6 +14,7 @@ def chat(
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": msg},
         ],
+        think=False,
         options={
             "temperature": temperature,
             "num_predict": max_tokens,
@@ -21,13 +22,13 @@ def chat(
     )
     return response.message.content
 
-def get_qasper_prediction(question_id, response):
+def get_qasper_prediction(question_id, response, full_evidences):
     try:
         result = json.loads(response)
         prediction = {
             "question_id": question_id,
             "predicted_answer": result["predicted_answer"],
-            "predicted_evidence": result["predicted_evidence"],
+            "predicted_evidence": [full_evidences[i] for i in result["predicted_evidence"]],
         }
     except (json.JSONDecodeError, KeyError, TypeError) as e:
         print(f"Failed to parse prediction for {question_id}: {e}")
