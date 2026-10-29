@@ -22,15 +22,15 @@ def chat(
     )
     return response.message.content
 
-def get_qasper_prediction(question_id, response, full_evidences):
+def get_qasper_prediction(question_id, response, full_evidence):
     try:
         result = json.loads(response)
         prediction = {
             "question_id": question_id,
             "predicted_answer": result["predicted_answer"],
-            "predicted_evidence": [full_evidences[i] for i in result["predicted_evidence"]],
+            "predicted_evidence": [full_evidence[i] for i in result["predictedx_evidence"]],
         }
-    except (json.JSONDecodeError, KeyError, TypeError) as e:
+    except Exception as e:
         print(f"Failed to parse prediction for {question_id}: {e}")
         print(f"Response: {response!r}")
 
