@@ -117,7 +117,7 @@ python query/process_dataset_for_eval.py
 Run the experiment script:
 
 ```sh
-python query/test_dataset.py
+python query/run_e2equery.py
 ```
 
 ## 8. Evaluate Results
