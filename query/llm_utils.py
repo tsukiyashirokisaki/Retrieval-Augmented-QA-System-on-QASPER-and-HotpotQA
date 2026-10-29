@@ -42,8 +42,6 @@ def get_qasper_prediction(question_id, response, full_evidence):
 
     return prediction
 
-import json
-
 def get_hotpot_prediction(question_id, response):
     try:
         result = json.loads(response)
