@@ -6,6 +6,7 @@ from query.llm_utils import chat, get_qasper_prediction, get_hotpot_prediction
 from retrieval.pipeline import RetrievalPipeline
 from run_retrieval import prepare_inputs
 from tqdm import tqdm
+import os
 
 def get_qasper_context(full_text):
     # Build paper context from sections and paragraphs
@@ -145,8 +146,8 @@ if __name__ == "__main__":
     method = "bm25"
     candidate_k = 20
     evidence_max_len = 250
-    
+    os.makedirs(f"predictions/{dataset}", exist_ok=True)    
                     
-    query_qasper("train", "data/qasper/predictions.jsonl")
+    query_qasper("train", f"predictions/{dataset}/{split}.jsonl")
     # query_hotpot("train", "data/hotpot/predictions.json")
     
