@@ -28,7 +28,7 @@ def get_qasper_prediction(question_id, response, full_evidence):
         prediction = {
             "question_id": question_id,
             "predicted_answer": result["predicted_answer"],
-            "predicted_evidence": [full_evidence[i] for i in result["predictedx_evidence"]],
+            "predicted_evidence": [full_evidence[i] for i in result["predicted_evidence"]],
         }
     except Exception as e:
         print(f"Failed to parse prediction for {question_id}: {e}")
