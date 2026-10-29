@@ -39,11 +39,11 @@ data/
 └── processed/
     ├── qasper/
     │   ├── train/
-    │   ├── dev/
+    │   ├── validation/
     │   └── test/
     └── hotpotqa/
         ├── train/
-        └── dev/
+        └── validation/
 ```
 
 Each processed split contains the following files:
@@ -101,7 +101,7 @@ The default data root is `data_preprocessing/data/processed/`; override it with
 `--processed-dir`. Full results and Recall/Precision/MRR at k are saved under
 `artifacts/dataset_retrieval/<dataset>/<split>/`, replacing the previous run.
 BM25 runs locally. Dense/hybrid require Ollama and `qwen3-embedding:8b`
-(`ollama pull qwen3-embedding:8b`). Current HotpotQA preprocessing caps train/dev
+(`ollama pull qwen3-embedding:8b`). Current HotpotQA preprocessing caps train/validation
 at 100 records; remove the temporary cap in `prepare_hotpotqa.py` for a full run.
 
 ## 6. Process the Evaluation Dataset

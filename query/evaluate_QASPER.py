@@ -146,7 +146,7 @@ if __name__ == "__main__":
         "--gold",
         type=str,
         required=True,
-        help="Test or dev set from the released dataset"
+        help="Test or validation set from the released dataset"
     )
     parser.add_argument(
         "--text_evidence_only",
