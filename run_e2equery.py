@@ -5,7 +5,7 @@ from data_preprocessing.load_processed_data import PROCESSED_DIR, load_processed
 from query.llm_utils import chat, get_qasper_prediction, get_hotpot_prediction
 from retrieval.pipeline import RetrievalPipeline
 from run_retrieval import prepare_inputs
-import time
+from tqdm import tqdm
 
 def get_qasper_context(full_text):
     # Build paper context from sections and paragraphs
@@ -33,8 +33,9 @@ def get_qasper_prompts(data, evidence_max_len=250):
         hits = pipeline.search(question, top_k=top_k, method=method,
                                                 document_id=data.get("id") if dataset == "qasper" else None,
                                                 candidate_k=candidate_k)
-        evidence = "\n".join([f"{i}. " + hits[i]['text'][:evidence_max_len] for i in range(top_k)] )
-        full_evidences.append([f"{i}. " + hits[i]['text'] for i in range(top_k)])
+        n_evidence = min(top_k, len(hits))
+        evidence = "\n".join([f"{i}. " + hits[i]['text'][:evidence_max_len] for i in range(n_evidence)]) 
+        full_evidences.append([f"{i}. " + hits[i]['text'] for i in range(n_evidence)])
         
         prompt = f"""Answer the question using only the scientific paper below.
         
@@ -106,16 +107,13 @@ Return valid JSON only. Do not include markdown fences.
 def query_qasper(split="train", out_path="data/qasper/predictions.jsonl"):
     dataset = load_dataset("allenai/qasper", split=split)
     with open(out_path, "w") as f:
-        for data in dataset:
+        for data in tqdm(dataset):
             prompts, full_evidences = get_qasper_prompts(data)
             for i, (prompt, full_evidence) in enumerate(zip(prompts, full_evidences)):
-                start_time = time.time()
                 question_id = data["qas"]["question_id"][i] # type: ignore
                 response = chat(prompt)
                 prediction = get_qasper_prediction(question_id, response, full_evidence)
                 f.write(json.dumps(prediction) + "\n")
-                end_time = time.time()
-                print(end_time - start_time)
 
 def query_hotpot(split="train", out_path="data/hotpot/predictions.json"):
     predictions = {
