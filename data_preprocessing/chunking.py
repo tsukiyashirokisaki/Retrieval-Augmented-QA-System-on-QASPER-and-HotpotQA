@@ -8,6 +8,7 @@ Count tokens, split long paragraphs, build chunks and paragraph mappings
 5. Maps original paragraphs to the chunks containing them.
 """
 
+import re
 from typing import Any
 
 from config import TARGET_TOKENS, MAX_TOKENS, OVERLAP_TOKENS
@@ -82,7 +83,12 @@ def build_chunks(
         section_id = sec["section_id"]
         section_name = sec["section_name"]
         source_type = sec.get("source_type", "full_text")
-        paragraphs = sec["paragraphs"]
+        paragraphs = [
+            piece.strip()
+            for raw in sec["paragraphs"]
+            for piece in re.split(r"\n\s*\n", raw or "")
+            if piece.strip()
+        ]
 
         # Buffer normal paragraphs together
         # Oversized paragraphs become their own overlapping windows so no chunk exceeds MAX_TOKENS (except tokenizer quirks)
@@ -133,9 +139,6 @@ def build_chunks(
 
         # Process the paragraphs in their original order
         for paragraph_index, paragraph in enumerate(paragraphs):
-            if not paragraph:
-                continue
-
             n_tokens = token_count(tokenizer, paragraph)
 
             if n_tokens > MAX_TOKENS:
@@ -179,17 +182,9 @@ def build_chunks(
 
                 continue
 
-            # Try adding the current paragraph to the existing buffer
-            proposed = "\n\n".join(buffer_parts + [paragraph])
-            proposed_tokens = token_count(tokenizer, proposed)
-
-            # If adding this paragraph would exceed the target or maximum, finish the existing chunk first
-            if buffer_parts and (proposed_tokens > TARGET_TOKENS or proposed_tokens > MAX_TOKENS):
-                flush_buffer()
-
             buffer_parts.append(paragraph)
             buffer_refs.append((paragraph_index, paragraph))
-            buffer_tokens = token_count(tokenizer, "\n\n".join(buffer_parts))
+            flush_buffer()
 
         # Flush any remaining paragraphs at the end of the section
         flush_buffer()
