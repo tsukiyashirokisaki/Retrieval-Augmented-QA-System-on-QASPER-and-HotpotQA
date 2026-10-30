@@ -7,6 +7,7 @@ from retrieval.pipeline import RetrievalPipeline
 from run_retrieval import prepare_inputs
 from tqdm import tqdm
 import os
+import sys
 
 def get_qasper_context(full_text):
     # Build paper context from sections and paragraphs
@@ -36,7 +37,7 @@ def get_qasper_prompts(data, evidence_max_len=250):
                                                 candidate_k=candidate_k)
         n_evidence = min(top_k, len(hits))
         evidence = "\n".join([f"{i}. " + hits[i]['text'][:evidence_max_len] for i in range(n_evidence)]) 
-        full_evidences.append([f"{i}. " + hits[i]['text'] for i in range(n_evidence)])
+        full_evidences.append([hits[i]['text'] for i in range(n_evidence)])
         
         prompt = f"""Answer the question using only the scientific paper below.
         
@@ -133,8 +134,8 @@ def query_hotpot(split="train", out_path="data/hotpot/predictions.json"):
         
 
 if __name__ == "__main__":
-    split = "train"
-    dataset = "qasper"
+    dataset = sys.argv[1]    
+    split = sys.argv[2]
     processed_dir = PROCESSED_DIR
     embedding_model = "qwen3-embedding:8b"
     output_dir = Path("artifacts/dataset_retrieval")
@@ -147,7 +148,6 @@ if __name__ == "__main__":
     candidate_k = 20
     evidence_max_len = 250
     os.makedirs(f"predictions/{dataset}", exist_ok=True)    
-                    
-    query_qasper("train", f"predictions/{dataset}/{split}.jsonl")
-    # query_hotpot("train", "data/hotpot/predictions.json")
+    query_fn = query_qasper if dataset == "qasper" else query_hotpot
+    query_fn(split, f"predictions/{dataset}/{split}.jsonl")
     
