@@ -7,7 +7,7 @@ from retrieval.pipeline import RetrievalPipeline
 from run_retrieval import prepare_inputs
 from tqdm import tqdm
 import os
-import sys
+import argparse
 
 def get_qasper_context(full_text):
     # Build paper context from sections and paragraphs
@@ -27,15 +27,15 @@ def get_qasper_context(full_text):
     return paper_context
 
 
-def get_qasper_prompts(data, evidence_max_len=250):
+def get_qasper_prompts(args, data, pipeline, evidence_max_len=250):
     qas = data["qas"]
     prompts = []
     full_evidences = []
     for question in qas["question"]:
-        hits = pipeline.search(question, top_k=top_k, method=method,
-                                                document_id=data.get("id") if dataset == "qasper" else None,
-                                                candidate_k=candidate_k)
-        n_evidence = min(top_k, len(hits))
+        hits = pipeline.search(question, top_k=args.top_k, method=args.method,
+                                                document_id=data.get("id"),
+                                                candidate_k=args.candidate_k)
+        n_evidence = min(args.top_k, len(hits))
         evidence = "\n".join([f"{i}. " + hits[i]['text'][:evidence_max_len] for i in range(n_evidence)]) 
         full_evidences.append([hits[i]['text'] for i in range(n_evidence)])
         
@@ -71,7 +71,7 @@ Requirements:
         prompts.append(prompt)
     return prompts, full_evidences
 
-def get_hotpot_prompt(data):
+def get_hotpot_prompt(data, pipeline):
     question = data["question"]
     titles = data["context"]["title"]
     sentences = data["context"]["sentences"]
@@ -106,48 +106,85 @@ Return valid JSON only. Do not include markdown fences.
 
     
 
-def query_qasper(split="train", out_path="data/qasper/predictions.jsonl"):
-    dataset = load_dataset("allenai/qasper", split=split)
+def query_qasper(args, pipeline, out_path="data/qasper/predictions.jsonl"):
+    dataset = load_dataset("allenai/qasper", split=args.split)
     with open(out_path, "w") as f:
         for data in tqdm(dataset):
-            prompts, full_evidences = get_qasper_prompts(data)
+            prompts, full_evidences = get_qasper_prompts(args, data, pipeline)
             for i, (prompt, full_evidence) in enumerate(zip(prompts, full_evidences)):
                 question_id = data["qas"]["question_id"][i] # type: ignore
-                response = chat(prompt)
+                response = chat(prompt, args.model)
                 prediction = get_qasper_prediction(question_id, response, full_evidence)
                 f.write(json.dumps(prediction) + "\n")
 
-def query_hotpot(split="train", out_path="data/hotpot/predictions.json"):
+def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     predictions = {
         "answer": {},
         "sp": {}
     }
-    dataset = load_dataset("hotpotqa/hotpot_qa","fullwiki", split=split)
+    dataset = load_dataset("hotpotqa/hotpot_qa","fullwiki", split=args.split)
     for data in dataset:
-        prompt = get_hotpot_prompt(data)
-        response = chat(prompt)
+        prompt = get_hotpot_prompt(data, pipeline)
+        response = chat(prompt, args.model)
         prediction = get_hotpot_prediction(data["id"], response) # type: ignore
         predictions["answer"][data["id"]] = prediction["answer"] # type: ignore
         predictions["sp"][data["id"]] = prediction["sp"]     # type: ignore
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(predictions, f, indent=2, ensure_ascii=False)
-        
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Run dataset retrieval pipeline.")
+
+    parser.add_argument(
+        "--dataset",
+        type=str,
+        required=True,
+        choices=["qasper", "hotpot"],
+        help="Dataset to evaluate."
+    )
+    parser.add_argument(
+        "--split",
+        type=str,
+        required=True,
+        choices=["train", "validation", "test"],
+        help="Dataset split."
+    )
+    parser.add_argument("--embedding-model", type=str, default="qwen3-embedding:8b")
+    parser.add_argument("--model", type=str, default="gemma4:e4b")
+    parser.add_argument("--top-k", type=int, default=5)
+    parser.add_argument("--method", type=str, default="bm25",
+                        choices=["dense", "bm25", "hybrid"])
+    parser.add_argument("--candidate-k", type=int, default=20)
+    parser.add_argument("--evidence-max-len", type=int, default=250)
+
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+
+    processed_dir = PROCESSED_DIR
+
+    output_dir = Path("artifacts/dataset_retrieval")
+    data = load_processed_split(args.split, args.dataset, processed_dir)
+    chunks, _ = prepare_inputs(data)
+
+    pipeline = RetrievalPipeline(
+        chunks,
+        embedding_model=args.embedding_model,
+        cache_dir=str(output_dir / "embeddings")
+    )
+
+    os.makedirs(f"predictions/{args.dataset}", exist_ok=True)
+
+    query_fn = query_qasper if args.dataset == "qasper" else query_hotpot
+    query_fn(
+        args,
+        pipeline,
+        f"predictions/{args.dataset}/{args.split}_{args.method}.jsonl"
+    )
+
 
 if __name__ == "__main__":
-    dataset = sys.argv[1]    
-    split = sys.argv[2]
-    processed_dir = PROCESSED_DIR
-    embedding_model = "qwen3-embedding:8b"
-    output_dir = Path("artifacts/dataset_retrieval")
-    data = load_processed_split(split, dataset, processed_dir)
-    chunks, questions = prepare_inputs(data)
-    pipeline = RetrievalPipeline(chunks, embedding_model=embedding_model,
-                                     cache_dir=str(output_dir / "embeddings"))
-    top_k = 5
-    method = "bm25"
-    candidate_k = 20
-    evidence_max_len = 250
-    os.makedirs(f"predictions/{dataset}", exist_ok=True)    
-    query_fn = query_qasper if dataset == "qasper" else query_hotpot
-    query_fn(split, f"predictions/{dataset}/{split}.jsonl")
+    main()
     
