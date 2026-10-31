@@ -12,10 +12,10 @@ pip install -r requirements.txt
 
 ## 2. Start the LLM Server
 
-Start Ollama with the Qwen3 8B model:
+Start Ollama with the Gemma 4e4b model:
 
 ```sh
-ollama run qwen3:8b
+ollama run gemma4:e4b 
 ```
 
 Keep the model available while running experiments.
@@ -114,10 +114,15 @@ python query/process_dataset_for_eval.py
 
 ## 7. Run Experiments
 
-Run the experiment script:
+Run the experiment script, e.g.
 
 ```sh
-python query/test_dataset.py
+python run_e2equery.py --dataset qasper --split train
+```
+Run all experiment, e.g.
+
+```sh
+bash scripts/run_experiment.sh
 ```
 
 ## 8. Evaluate Results

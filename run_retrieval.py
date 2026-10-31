@@ -25,7 +25,7 @@ def prepare_inputs(data):
 def main():
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+            stream.reconfigure(encoding="utf-8", errors="replace") # type: ignore
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", choices=["qasper", "hotpot"], default="qasper")
     parser.add_argument("--split", choices=["train", "validation", "test"], default="validation")
