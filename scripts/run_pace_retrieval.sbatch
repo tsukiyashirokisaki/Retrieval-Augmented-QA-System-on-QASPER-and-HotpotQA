@@ -2,8 +2,8 @@
 # Adapted from the course NL2SQL scripts/run_pace.sbatch.
 # Submit from the project root on PACE ICE:
 #   mkdir -p logs
-#   sbatch run_pace_retrieval.sbatch
-#   sbatch --export=ALL,LIMIT=500 run_pace_retrieval.sbatch
+#   sbatch scripts/run_pace_retrieval.sbatch
+#   sbatch --export=ALL,LIMIT=500 scripts/run_pace_retrieval.sbatch
 # Optional overrides: METHOD, SPLIT, BATCH_SIZE, EMBEDDING_MODEL, LLM_MODEL,
 # CACHE_DIR, OUTPUT_DIR, MAX_TOKENS, END_TO_END (0 for retrieval only),
 # OLLAMA_EXECUTABLE (absolute path to a newer user-installed Ollama binary).

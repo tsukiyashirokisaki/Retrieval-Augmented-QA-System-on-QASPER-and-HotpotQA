@@ -213,3 +213,6 @@ data_preprocessing/data/
 data/*
 artifacts/
 predictions/
+
+# Local transfer archives
+*.tar.gz

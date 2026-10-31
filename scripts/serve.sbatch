@@ -3,8 +3,8 @@
 # software, which applies to PACE, so this script always uses gemma4:e4b.
 #
 # From the repo root:
-#   mkdir -p logs && sbatch scripts/run_pace.sbatch                 # eval on every database
-#   sbatch --export=ALL,DBS=toxicology scripts/run_pace.sbatch      # one database
+#   mkdir -p logs && sbatch scripts/serve.sbatch                 # eval on every database
+#   sbatch --export=ALL,DBS=toxicology scripts/serve.sbatch      # one database
 #
 # gemma4:e4b needs Ollama 0.30.9 or newer, newer than PACE's ollama module, so the first job downloads Ollama
 # (about 1.4 GB) into ~/scratch/ollama-<version> and later jobs reuse it.
