@@ -8,7 +8,7 @@ import numpy as np
 
 
 class DenseRetriever:
-    def __init__(self, chunks: list[dict], model: str = "qwen3-embedding:8b",
+    def __init__(self, chunks: list[dict], model: str = "embeddinggemma:300m",
                  batch_size: int = 16, cache_dir: str | None = None,
                  embed_fn: Callable[[list[str]], object] | None = None,
                  cache_namespace: str = "default"):

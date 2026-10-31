@@ -5,7 +5,7 @@ from retrieval.fusion import reciprocal_rank_fusion
 
 class RetrievalPipeline:
     def __init__(self, chunks: list[dict],
-                 embedding_model: str = "qwen3-embedding:8b",
+                 embedding_model: str = "embeddinggemma:300m",
                  cache_dir: str | None = "artifacts/retrieval",
                  embed_fn=None, cache_namespace: str = "default"):
         if len({c["chunk_id"] for c in chunks}) != len(chunks):
