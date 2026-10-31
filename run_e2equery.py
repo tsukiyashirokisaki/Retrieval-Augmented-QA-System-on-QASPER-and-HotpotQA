@@ -172,7 +172,8 @@ def main():
     pipeline = RetrievalPipeline(
         chunks,
         embedding_model=args.embedding_model,
-        cache_dir=str(output_dir / "embeddings")
+        cache_dir=str(output_dir / "embeddings"),
+        cache_namespace=f"{args.dataset}/{args.split}"
     )
 
     os.makedirs(f"predictions/{args.dataset}", exist_ok=True)
@@ -187,4 +188,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    

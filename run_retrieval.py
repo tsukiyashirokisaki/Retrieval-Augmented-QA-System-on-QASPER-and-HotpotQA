@@ -52,7 +52,8 @@ def main():
     output_dir = args.output_dir / args.dataset / args.split
     output_dir.mkdir(parents=True, exist_ok=True)
     pipeline = RetrievalPipeline(chunks, embedding_model=args.embedding_model,
-                                 cache_dir=str(args.output_dir / "embeddings"))
+                                 cache_dir=str(args.output_dir / "embeddings"),
+                                 cache_namespace=f"{args.dataset}/{args.split}")
     methods = ["bm25", "dense", "hybrid"] if args.method == "all" else [args.method]
     print(f"Loaded {len(chunks)} chunks; running {len(questions)} questions.")
     print("QASPER searches the question's paper; HotpotQA searches the entire split corpus.")
