@@ -3,8 +3,8 @@ import json
 
 def chat(
     msg,
+    model="gemma4:e4b",
     system_prompt="You are a helpful assistant.",
-    model="qwen3:8b",
     temperature=0.0,
     max_tokens=512,
 ):
