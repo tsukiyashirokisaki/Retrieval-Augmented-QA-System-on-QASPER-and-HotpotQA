@@ -119,6 +119,11 @@ Run the experiment script, e.g.
 ```sh
 python run_e2equery.py --dataset qasper --split train
 ```
+Run all experiment, e.g.
+
+```sh
+bash scripts/run_experiment.sh
+```
 
 ## 8. Evaluate Results
 
