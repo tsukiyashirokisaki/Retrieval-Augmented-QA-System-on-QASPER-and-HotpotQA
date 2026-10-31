@@ -7,7 +7,7 @@ class RetrievalPipeline:
     def __init__(self, chunks: list[dict],
                  embedding_model: str = "qwen3-embedding:8b",
                  cache_dir: str | None = "artifacts/retrieval",
-                 embed_fn=None):
+                 embed_fn=None, embedding_batch_size: int = 16):
         if len({c["chunk_id"] for c in chunks}) != len(chunks):
             raise ValueError("Every chunk_id must be unique")
         self.chunks = chunks
@@ -16,12 +16,14 @@ class RetrievalPipeline:
         self.embedding_model = embedding_model
         self.cache_dir = cache_dir
         self.embed_fn = embed_fn
+        self.embedding_batch_size = embedding_batch_size
 
     def _get_dense(self) -> DenseRetriever:
         if self.dense is None:
             self.dense = DenseRetriever(
                 self.chunks, model=self.embedding_model,
-                cache_dir=self.cache_dir, embed_fn=self.embed_fn)
+                cache_dir=self.cache_dir, embed_fn=self.embed_fn,
+                batch_size=self.embedding_batch_size)
         return self.dense
 
     def search(self, query: str, top_k: int = 5, method: str = "bm25",

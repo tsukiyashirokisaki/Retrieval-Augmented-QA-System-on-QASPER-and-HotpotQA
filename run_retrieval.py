@@ -37,6 +37,10 @@ def main():
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--candidate-k", type=int, default=20)
     parser.add_argument("--embedding-model", default="qwen3-embedding:8b")
+    parser.add_argument("--embedding-batch-size", type=int, default=16,
+                        help="Chunks per embedding request; completed batches are checkpointed")
+    parser.add_argument("--embedding-cache-dir", type=Path,
+                        help="Shared cache folder; defaults to <output-dir>/embeddings")
     parser.add_argument("--end-to-end", action="store_true", help="Generate QASPER answers and score official Answer/Evidence F1")
     parser.add_argument("--llm-model", default="qwen3:8b")
     parser.add_argument("--max-tokens", type=int, default=512)
@@ -45,6 +49,8 @@ def main():
     parser.add_argument("--gold", type=Path, help="Raw QASPER JSON, defaults to the dataset's raw split")
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/dataset_retrieval"))
     args = parser.parse_args()
+    if args.embedding_batch_size < 1:
+        parser.error("--embedding-batch-size must be positive")
     if args.top_k < 1 or args.candidate_k < 1 or args.limit < 0:
         parser.error("top-k/candidate-k must be positive; limit cannot be negative")
     if args.max_tokens < 1 or args.warmup < 0:
@@ -80,13 +86,16 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     setup_start = perf_counter()
     pipeline = RetrievalPipeline(chunks, embedding_model=args.embedding_model,
-                                 cache_dir=str(args.output_dir / "embeddings"))
+                                 cache_dir=str(args.embedding_cache_dir or args.output_dir / "embeddings"),
+                                 embedding_batch_size=args.embedding_batch_size)
     bm25_setup = perf_counter() - setup_start
     methods = ["bm25", "dense", "hybrid"] if args.method == "all" else [args.method]
     print(f"Loaded {len(chunks)} chunks; running {len(questions)} questions.")
     print("QASPER searches the question's paper; HotpotQA searches the entire split corpus.")
     summary = {"dataset": args.dataset, "split": args.split, "top_k": args.top_k,
                "questions": len(questions), "seed": args.seed,
+               "embedding_batch_size": args.embedding_batch_size,
+               "embedding_cache_dir": str(args.embedding_cache_dir or args.output_dir / "embeddings"),
                "question_ids": [q["question_id"] for q in questions],
                "end_to_end": args.end_to_end, "embedding_model": args.embedding_model,
                "llm_model": args.llm_model if args.end_to_end else None,
