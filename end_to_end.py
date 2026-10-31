@@ -10,7 +10,7 @@ from statistics import mean
 import numpy as np
 
 from data_preprocessing.text_utils import normalize_text
-from query.evaluate_QASPER import evaluate
+from query.evaluate_qasper import evaluate
 
 
 def load_qasper_gold(path):
