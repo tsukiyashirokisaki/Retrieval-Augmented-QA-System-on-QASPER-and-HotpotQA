@@ -34,7 +34,7 @@ def main():
     parser.add_argument("--limit", type=int, default=5, help="Questions to run; 0 means all")
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--candidate-k", type=int, default=20)
-    parser.add_argument("--embedding-model", default="qwen3-embedding:8b")
+    parser.add_argument("--embedding-model", default="embeddinggemma:300m")
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/dataset_retrieval"))
     args = parser.parse_args()
     if args.top_k < 1 or args.candidate_k < 1 or args.limit < 0:
@@ -52,7 +52,8 @@ def main():
     output_dir = args.output_dir / args.dataset / args.split
     output_dir.mkdir(parents=True, exist_ok=True)
     pipeline = RetrievalPipeline(chunks, embedding_model=args.embedding_model,
-                                 cache_dir=str(args.output_dir / "embeddings"))
+                                 cache_dir=str(args.output_dir / "embeddings"),
+                                 cache_namespace=f"{args.dataset}/{args.split}")
     methods = ["bm25", "dense", "hybrid"] if args.method == "all" else [args.method]
     print(f"Loaded {len(chunks)} chunks; running {len(questions)} questions.")
     print("QASPER searches the question's paper; HotpotQA searches the entire split corpus.")
