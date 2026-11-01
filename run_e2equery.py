@@ -149,7 +149,7 @@ def parse_args():
         choices=["train", "validation", "test"],
         help="Dataset split."
     )
-    parser.add_argument("--embedding-model", type=str, default="qwen3-embedding:8b")
+    parser.add_argument("--embedding-model", type=str, default="embeddinggemma:300m")
     parser.add_argument("--model", type=str, default="gemma4:e4b")
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--method", type=str, default="bm25",
@@ -172,7 +172,8 @@ def main():
     pipeline = RetrievalPipeline(
         chunks,
         embedding_model=args.embedding_model,
-        cache_dir=str(output_dir / "embeddings")
+        cache_dir=str(output_dir / "embeddings"),
+        cache_namespace=f"{args.dataset}/{args.split}"
     )
 
     os.makedirs(f"predictions/{args.dataset}", exist_ok=True)
@@ -187,4 +188,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
