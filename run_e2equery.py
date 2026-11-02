@@ -71,16 +71,30 @@ Requirements:
         prompts.append(prompt)
     return prompts, full_evidences
 
-def get_hotpot_prompt(data, pipeline):
+def get_hotpot_prompt(data, pipeline, args):
     question = data["question"]
-    titles = data["context"]["title"]
-    sentences = data["context"]["sentences"]
 
-    context = ""
-    for title, sents in zip(titles, sentences):
-        context += f"\nArticle: {title}\n"
-        for sent_id, sentence in enumerate(sents):
-            context += f"[{sent_id}] {sentence}\n"
+    # Retrieve evidence using the selected retrieval method
+    hits = pipeline.search(
+        question,
+        top_k=args.top_k,
+        method=args.method,
+        candidate_k=args.candidate_k
+    )
+
+    evidence = []
+
+    for i, hit in enumerate(hits):
+        title = hit.get("title", "Unknown article")
+        text = hit.get("text", "")
+
+        evidence.append(
+            f"[Evidence {i}]\n"
+            f"Article: {title}\n"
+            f"Text: {text}"
+        )
+
+    context = "\n\n".join(evidence)
 
     prompt = f"""Answer the question using only the provided Wikipedia articles.
 
@@ -187,7 +201,7 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
                     continue
 
                 try:
-                    prompt = get_hotpot_prompt(data, pipeline)
+                    prompt = get_hotpot_prompt(data, pipeline, args)
 
                     response = chat(prompt, args.model)
 
