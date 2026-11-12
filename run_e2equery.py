@@ -68,6 +68,16 @@ Requirements:
 - If the question is unanswerable, say so.
 - Do not include Markdown fences or text outside the JSON.
 """
+        if getattr(args, "standardize_answers", False):
+            prompt = prompt.replace(
+                "If the paper does not contain enough information, say so.",
+                'If the provided evidence is insufficient, set predicted_answer to exactly "Unanswerable" and predicted_evidence to [].'
+            ).replace(
+                "- If the question is unanswerable, say so.",
+                '- If the provided evidence is insufficient, return exactly "Unanswerable" with an empty evidence list.\n'
+                '- For yes/no questions with sufficient evidence, return exactly "Yes" or "No" as predicted_answer.\n'
+                '- For other answerable questions, provide a concise answer and supporting evidence indices.'
+            )
         prompts.append(prompt)
     return prompts, full_evidences
 
@@ -156,6 +166,8 @@ def parse_args():
                         choices=["dense", "bm25", "hybrid"])
     parser.add_argument("--candidate-k", type=int, default=20)
     parser.add_argument("--evidence-max-len", type=int, default=250)
+    parser.add_argument("--standardize-answers", action="store_true",
+                        help="Use exact Unanswerable/Yes/No output wording for QASPER")
 
     return parser.parse_args()
 
