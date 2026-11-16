@@ -13,7 +13,7 @@ from query.evaluate_qasper import evaluate, get_answers_and_evidence
 from query.llm_utils import chat, get_qasper_prediction
 from retrieval.dense import DenseRetriever
 from retrieval.pipeline import RetrievalPipeline
-from run_e2equery import get_qasper_prompts
+from query.pipeline import get_qasper_prompts
 from run_retrieval import prepare_inputs
 
 
@@ -77,7 +77,9 @@ def main():
                 "chunks_sha256": hashlib.sha256(json.dumps([(c["chunk_id"], c["text"]) for c in chunks], ensure_ascii=False).encode()).hexdigest(),
                 "prompt": ("team evidence-index prompt v2: exact abstention and boolean wording"
                            if args.standardize_answers else "team title+abstract+truncated evidence-index prompt v1"),
-                "prompt_code_sha256": hashlib.sha256(Path("run_e2equery.py").read_bytes()).hexdigest()}
+                "prompt_code_sha256": hashlib.sha256(b"\n".join(
+                    (Path(__file__).resolve().parent / "query" / name).read_bytes()
+                    for name in ("prompts.py", "pipeline.py"))).hexdigest()}
     manifest_path = folder / "manifest.json"
     if manifest_path.exists() and json.loads(manifest_path.read_text(encoding="utf-8")) != manifest:
         parser.error("Existing results use different settings/inputs; choose a fresh --output-dir")
