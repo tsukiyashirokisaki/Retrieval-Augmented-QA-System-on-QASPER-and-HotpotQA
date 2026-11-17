@@ -114,6 +114,17 @@ python query/process_dataset_for_eval.py
 
 ## 7. Run Experiments
 
+Dataset prompt templates live in `query/prompts.py`. The QASPER helper in
+`query/pipeline.py` retrieves evidence and passes it to the prompt builder.
+Both `run_e2equery.py` and `run_qasper_full.py` use these shared modules;
+`query/llm_utils.py` sends the resulting prompts to Ollama.
+
+Use `--standardize-answers` to request exact `Unanswerable`, `Yes`, and `No`
+wording in the QASPER prompt. Full-run manifests track the shared query modules;
+older manifests with the previous runner-based fingerprint require a fresh
+output directory even when prompt text is unchanged. Keep previous results
+for comparison.
+
 Run the experiment script, e.g.
 
 ```sh

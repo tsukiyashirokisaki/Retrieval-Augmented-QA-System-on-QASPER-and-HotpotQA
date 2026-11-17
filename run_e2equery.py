@@ -3,117 +3,22 @@ from datasets import load_dataset
 import json
 from data_preprocessing.load_processed_data import PROCESSED_DIR, load_processed_split
 from query.llm_utils import chat, get_qasper_prediction, get_hotpot_prediction
+from query.pipeline import get_qasper_prompts
+from query.prompts import get_hotpot_prompt
 from retrieval.pipeline import RetrievalPipeline
 from run_retrieval import prepare_inputs
 from tqdm import tqdm
 import os
 import argparse
 
-def get_qasper_context(full_text):
-    # Build paper context from sections and paragraphs
-    sections = []
-    for section_name, paragraphs in zip(
-        full_text["section_name"],
-        full_text["paragraphs"]
-    ):
-        section_text = "\n".join(
-            paragraph for paragraph in paragraphs
-            if paragraph
-        )
-        sections.append(f"{section_name}\n{section_text}")
-
-    paper_text = "\n\n".join(sections)
-    paper_context = paper_text[:200]
-    return paper_context
-
-
-def get_qasper_prompts(args, data, pipeline, evidence_max_len=250):
-    qas = data["qas"]
-    prompts = []
-    full_evidences = []
-    for question in qas["question"]:
-        hits = pipeline.search(question, top_k=args.top_k, method=args.method,
-                                                document_id=data.get("id"),
-                                                candidate_k=args.candidate_k)
-        n_evidence = min(args.top_k, len(hits))
-        evidence = "\n".join([f"{i}. " + hits[i]['text'][:evidence_max_len] for i in range(n_evidence)]) 
-        full_evidences.append([hits[i]['text'] for i in range(n_evidence)])
-        
-        prompt = f"""Answer the question using only the scientific paper below.
-        
-Paper title: {data["title"]}
-
-Abstract:
-{data["abstract"]}
-
-Evidences:
-{evidence}
-
-Question:
-{question}
-
-If the paper does not contain enough information, say so.
-Answer concisely.
-
-Return valid JSON with exactly these fields:
-{{
-"predicted_answer": "A concise answer",
-"predicted_evidence": [1,3]
-}}
-
-Requirements:
-- Use only the paper.
-- Return Evidence Index.
-- Return an empty evidence list if no supporting evidence is found.
-- If the question is unanswerable, say so.
-- Do not include Markdown fences or text outside the JSON.
-"""
-        prompts.append(prompt)
-    return prompts, full_evidences
-
-def get_hotpot_prompt(data, pipeline):
-    question = data["question"]
-    titles = data["context"]["title"]
-    sentences = data["context"]["sentences"]
-
-    context = ""
-    for title, sents in zip(titles, sentences):
-        context += f"\nArticle: {title}\n"
-        for sent_id, sentence in enumerate(sents):
-            context += f"[{sent_id}] {sentence}\n"
-
-    prompt = f"""Answer the question using only the provided Wikipedia articles.
-
-Question: {question}
-
-Context:
-{context}
-
-Return a JSON object with exactly these fields:
-- "answer": a concise answer to the question.
-- "supporting_facts": a list of [article_title, sentence_id] pairs
-  identifying the sentences that support your answer.
-
-Use the exact article titles and zero-based sentence indices from the context.
-Include only sentences that support the answer.
-Do not use the reference answer or reference supporting facts.
-If the context does not contain enough information, say so in the answer
-and return an empty supporting_facts list.
-
-Return valid JSON only. Do not include markdown fences.
-"""
-    return prompt
-
-    
-
 def query_qasper(args, pipeline, out_path="data/qasper/predictions.jsonl"):
     dataset = load_dataset("allenai/qasper", split=args.split)
     with open(out_path, "w") as f:
         for data in tqdm(dataset):
-            prompts, full_evidences = get_qasper_prompts(args, data, pipeline)
+            prompts, full_evidences = get_qasper_prompts(args, data, pipeline, args.evidence_max_len)
             for i, (prompt, full_evidence) in enumerate(zip(prompts, full_evidences)):
                 question_id = data["qas"]["question_id"][i] # type: ignore
-                response = chat(prompt, args.model)
+                response = chat(prompt, model=args.model)
                 prediction = get_qasper_prediction(question_id, response, full_evidence)
                 f.write(json.dumps(prediction) + "\n")
 
@@ -124,8 +29,8 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     }
     dataset = load_dataset("hotpotqa/hotpot_qa","fullwiki", split=args.split)
     for data in dataset:
-        prompt = get_hotpot_prompt(data, pipeline)
-        response = chat(prompt, args.model)
+        prompt = get_hotpot_prompt(data)
+        response = chat(prompt, model=args.model)
         prediction = get_hotpot_prediction(data["id"], response) # type: ignore
         predictions["answer"][data["id"]] = prediction["answer"] # type: ignore
         predictions["sp"][data["id"]] = prediction["sp"]     # type: ignore
@@ -156,6 +61,8 @@ def parse_args():
                         choices=["dense", "bm25", "hybrid"])
     parser.add_argument("--candidate-k", type=int, default=20)
     parser.add_argument("--evidence-max-len", type=int, default=250)
+    parser.add_argument("--standardize-answers", action="store_true",
+                        help="Use exact Unanswerable/Yes/No output wording for QASPER")
 
     return parser.parse_args()
 
