@@ -6,6 +6,7 @@ from query.llm_utils import chat, get_qasper_prediction, get_hotpot_prediction
 from query.pipeline import get_qasper_prompts
 from query.prompts import get_hotpot_prompt
 from retrieval.pipeline import RetrievalPipeline
+from retrieval.reranker import add_reranker_arguments, reranker_options
 from run_retrieval import prepare_inputs
 from tqdm import tqdm
 import os
@@ -58,17 +59,21 @@ def parse_args():
     parser.add_argument("--model", type=str, default="gemma4:e4b")
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--method", type=str, default="bm25",
-                        choices=["dense", "bm25", "hybrid"])
+                        choices=["dense", "bm25", "hybrid", "reranked"])
     parser.add_argument("--candidate-k", type=int, default=20)
     parser.add_argument("--evidence-max-len", type=int, default=250)
     parser.add_argument("--standardize-answers", action="store_true",
                         help="Use exact Unanswerable/Yes/No output wording for QASPER")
 
+    add_reranker_arguments(parser)
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
+
+    if args.dataset == "hotpot" and args.method == "reranked":
+        raise SystemExit("HotpotQA QA currently uses supplied context; use run_retrieval.py to evaluate reranking on HotpotQA.")
 
     processed_dir = PROCESSED_DIR
 
@@ -80,7 +85,8 @@ def main():
         chunks,
         embedding_model=args.embedding_model,
         cache_dir=str(output_dir / "embeddings"),
-        cache_namespace=f"{args.dataset}/{args.split}"
+        cache_namespace=f"{args.dataset}/{args.split}",
+        **reranker_options(args)
     )
 
     os.makedirs(f"predictions/{args.dataset}", exist_ok=True)

@@ -11,6 +11,7 @@ from time import perf_counter
 from data_preprocessing.load_processed_data import PROCESSED_DIR, load_processed_split
 from evaluation.retrieval_metrics import precision_at_k, recall_at_k, reciprocal_rank
 from retrieval.pipeline import RetrievalPipeline
+from retrieval.reranker import add_reranker_arguments, reranker_options
 
 
 def prepare_inputs(data):
@@ -32,7 +33,7 @@ def main():
     parser.add_argument("--dataset", choices=["qasper", "hotpot"], default="qasper")
     parser.add_argument("--split", choices=["train", "validation", "test"], default="validation")
     parser.add_argument("--processed-dir", type=Path, default=PROCESSED_DIR)
-    parser.add_argument("--method", choices=["bm25", "dense", "hybrid", "all"], default="bm25")
+    parser.add_argument("--method", choices=["bm25", "dense", "hybrid", "reranked", "all"], default="bm25")
     parser.add_argument("--limit", type=int, default=5, help="Questions to run; 0 means all")
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--candidate-k", type=int, default=20)
@@ -42,7 +43,10 @@ def main():
     parser.add_argument("--seed", type=int, default=42, help="Seed for sampling the shared question subset")
     parser.add_argument("--warmup", type=int, default=1, help="Unscored searches per method before timing")
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/dataset_retrieval"))
+    add_reranker_arguments(parser)
     args = parser.parse_args()
+    if args.reranker_batch_size < 1 or args.reranker_max_length < 1:
+        parser.error("Reranker batch size and maximum length must be positive")
     if args.top_k < 1 or args.candidate_k < 1 or args.limit < 0:
         parser.error("top-k/candidate-k must be positive; limit cannot be negative")
     if args.warmup < 0:
@@ -66,8 +70,8 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     cache_dir = args.embedding_cache_dir or args.output_dir / "embeddings"
     namespace = f"{args.dataset}/{args.split}"
-    methods = ["bm25", "dense", "hybrid"] if args.method == "all" else [args.method]
-    if args.require_cache and any(m in methods for m in ("dense", "hybrid")):
+    methods = ["bm25", "dense", "hybrid", "reranked"] if args.method == "all" else [args.method]
+    if args.require_cache and any(m in methods for m in ("dense", "hybrid", "reranked")):
         import hashlib
         from retrieval.dense import DenseRetriever
         signature = DenseRetriever.cache_signature(args.embedding_model, namespace)
@@ -77,7 +81,7 @@ def main():
             parser.error(f"No matching embedding cache in {cache_dir}; stopped without rebuilding embeddings")
     start = perf_counter()
     pipeline = RetrievalPipeline(chunks, embedding_model=args.embedding_model,
-                                 cache_dir=str(cache_dir), cache_namespace=namespace)
+                                 cache_dir=str(cache_dir), cache_namespace=namespace, **reranker_options(args))
     bm25_setup = perf_counter() - start
     print(f"Loaded {len(chunks)} chunks; running {len(questions)} questions.")
     print("QASPER searches the question's paper; HotpotQA searches the entire split corpus.")
@@ -89,10 +93,15 @@ def main():
                "warmup": args.warmup, "bm25_index_setup_seconds": bm25_setup,
                "notes": "Retrieval only. MRR is truncated at k. Questions without mapped evidence are excluded from quality averages. Query latency excludes corpus index setup and warmups.",
                "methods": {}}
-    if any(m in methods for m in ("dense", "hybrid")):
+    if any(m in methods for m in ("dense", "hybrid", "reranked")):
         start = perf_counter()
         pipeline._get_dense()
         summary["dense_index_setup_seconds"] = perf_counter() - start
+    if "reranked" in methods:
+        summary["reranker"] = reranker_options(args)
+        start = perf_counter()
+        pipeline._get_reranker()
+        summary["reranker_setup_seconds"] = perf_counter() - start
     (output_dir / "manifest.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     with (output_dir / "results.jsonl").open("w", encoding="utf-8") as output:
         for method in methods:

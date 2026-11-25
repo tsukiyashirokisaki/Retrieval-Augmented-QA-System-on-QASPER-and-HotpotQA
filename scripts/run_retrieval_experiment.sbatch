@@ -39,7 +39,10 @@ DATASET=${DATASET:-qasper}
 SPLIT=${SPLIT:-validation}
 LIMIT=${LIMIT:-100}
 python run_retrieval.py --dataset "$DATASET" --split "$SPLIT" \
-    --method all --limit "$LIMIT" --seed 42 --top-k 5 --candidate-k 20 \
+    --method "${METHOD:-all}" --limit "$LIMIT" --seed 42 --top-k 5 --candidate-k "${CANDIDATE_K:-20}" \
+    --reranker-model "${RERANKER_MODEL:-cross-encoder/ms-marco-MiniLM-L6-v2}" \
+    --reranker-device "${RERANKER_DEVICE:-cuda}" \
+    --reranker-batch-size "${RERANKER_BATCH_SIZE:-16}" \
     --embedding-model "${EMBEDDING_MODEL:-embeddinggemma:300m}" \
     --embedding-cache-dir "${CACHE_DIR:-$HOME/scratch/cs6400-embedding-cache}" \
     --require-cache \

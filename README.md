@@ -100,9 +100,58 @@ are excluded from metric averages. Use `--limit 0` for all questions.
 The default data root is `data_preprocessing/data/processed/`; override it with
 `--processed-dir`. Full results and Recall/Precision/MRR at k are saved under
 `artifacts/dataset_retrieval/<dataset>/<split>/`, replacing the previous run.
-BM25 runs locally. Dense/hybrid require Ollama and `qwen3-embedding:8b`
-(`ollama pull qwen3-embedding:8b`). Current HotpotQA preprocessing caps train/validation
+BM25 runs locally. Dense/hybrid require Ollama and `embeddinggemma:300m`
+(`ollama pull embeddinggemma:300m`). Current HotpotQA preprocessing caps train/validation
 at 100 records; remove the temporary cap in `prepare_hotpotqa.py` for a full run.
+
+### Cross-encoder reranking
+
+The `reranked` method retrieves up to `--candidate-k` passages from each of
+BM25 and dense retrieval, merges them with RRF, keeps the top `candidate-k`
+unique candidates (at least `top-k`), and scores each query/passage pair with
+`cross-encoder/ms-marco-MiniLM-L6-v2`. It returns the top `--top-k` passages.
+Existing embedding caches are reused; no new corpus embeddings are needed.
+The model downloads from Hugging Face on first use, through the existing
+`sentence-transformers` dependency. CUDA is used automatically when available;
+use `--reranker-device cpu` to force CPU execution.
+
+Compare all four methods on the same validation sample:
+
+```sh
+python run_retrieval.py --dataset qasper --split validation --method all --limit 100 --seed 42 --embedding-cache-dir artifacts/dataset_retrieval/embeddings --require-cache --output-dir results/reranker_validation
+```
+
+`--method all` now includes `reranked`. Use `--method reranked` to run only
+hybrid plus reranking. HotpotQA direct retrieval uses the same options.
+Results retain chunk provenance and the original fused `retrieval_score` and
+`retrieval_rank`; `score` and `rank` describe the cross-encoder ordering.
+Scores are relevance scores, not calibrated probabilities. The reranker sees
+the full stored passage, truncated with the query to 512 model tokens by default.
+Configure `--reranker-model`, `--reranker-device`, `--reranker-batch-size`, and
+`--reranker-max-length` as needed. Reranker loading is recorded separately;
+reported query latency includes candidate retrieval and cross-encoder scoring.
+
+For full QASPER answer/evidence F1 with the same answer prompt:
+
+```sh
+python run_qasper_full.py --split validation --method reranked --standardize-answers --embedding-cache-dir artifacts/dataset_retrieval/embeddings --output-dir results/qasper_reranked
+```
+
+`run_e2equery.py` also accepts `--method reranked` for QASPER. Its current
+HotpotQA QA path uses supplied context rather than retrieval, so that runner
+rejects HotpotQA reranking; use `run_retrieval.py` for its retrieval evaluation.
+
+On PACE, after copying the updated files and installing `requirements.txt`:
+
+```sh
+mkdir -p logs
+sbatch --export=ALL,DATASET=qasper,SPLIT=validation,LIMIT=100 scripts/run_retrieval_experiment.sbatch
+```
+
+The job compares all four methods, uses CUDA for the reranker, and writes to
+`results/retrieval_qasper_validation_100_<job-id>/`. Set `METHOD=reranked` in
+the export list to run only reranking. The first job needs network access to
+download the cross-encoder; later jobs reuse the Hugging Face cache.
 
 ## 6. Process the Evaluation Dataset
 

@@ -13,6 +13,7 @@ from query.evaluate_qasper import evaluate, get_answers_and_evidence
 from query.llm_utils import chat, get_qasper_prediction
 from retrieval.dense import DenseRetriever
 from retrieval.pipeline import RetrievalPipeline
+from retrieval.reranker import add_reranker_arguments, reranker_options
 from query.pipeline import get_qasper_prompts
 from run_retrieval import prepare_inputs
 
@@ -20,7 +21,7 @@ from run_retrieval import prepare_inputs
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", required=True, choices=["train", "validation", "test"])
-    parser.add_argument("--method", required=True, choices=["bm25", "dense", "hybrid"])
+    parser.add_argument("--method", required=True, choices=["bm25", "dense", "hybrid", "reranked"])
     parser.add_argument("--model", default="gemma4:e4b")
     parser.add_argument("--embedding-model", default="embeddinggemma:300m")
     parser.add_argument("--top-k", type=int, default=5)
@@ -33,7 +34,10 @@ def main():
     parser.add_argument("--raw-dir", type=Path, default=Path("data_preprocessing/data/raw/qasper"))
     parser.add_argument("--embedding-cache-dir", type=Path, default=Path("artifacts/dataset_retrieval/embeddings"))
     parser.add_argument("--output-dir", type=Path)
+    add_reranker_arguments(parser)
     args = parser.parse_args()
+    if args.reranker_batch_size < 1 or args.reranker_max_length < 1:
+        parser.error("Reranker batch size and maximum length must be positive")
     if args.output_dir is None:
         args.output_dir = Path("results/qasper_full_standardized" if args.standardize_answers else "results/qasper_full")
     if min(args.top_k, args.candidate_k, args.evidence_max_len, args.max_tokens) < 1:
@@ -80,6 +84,8 @@ def main():
                 "prompt_code_sha256": hashlib.sha256(b"\n".join(
                     (Path(__file__).resolve().parent / "query" / name).read_bytes()
                     for name in ("prompts.py", "pipeline.py"))).hexdigest()}
+    if args.method == "reranked":
+        manifest["reranker"] = reranker_options(args)
     manifest_path = folder / "manifest.json"
     if manifest_path.exists() and json.loads(manifest_path.read_text(encoding="utf-8")) != manifest:
         parser.error("Existing results use different settings/inputs; choose a fresh --output-dir")
@@ -107,7 +113,8 @@ def main():
         return
     pipeline = RetrievalPipeline(chunks, embedding_model=args.embedding_model,
                                  cache_dir=str(args.embedding_cache_dir),
-                                 cache_namespace=f"qasper/{args.split}")
+                                 cache_namespace=f"qasper/{args.split}",
+                                 **reranker_options(args))
     print(f"{args.split}/{args.method}: resuming {len(predictions)}/{len(gold)} questions | model={args.model}", flush=True)
     save_summary()
     with prediction_path.open("a", encoding="utf-8") as output, responses_path.open("a", encoding="utf-8") as responses:
