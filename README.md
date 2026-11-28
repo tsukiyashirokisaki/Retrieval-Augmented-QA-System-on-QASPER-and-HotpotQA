@@ -141,7 +141,7 @@ bash scripts/run_experiment.sh
 Run the evaluation scripts for QASPER and HotpotQA:
 
 ```sh
-bash scripts/evaluate_qasper.sh
+python query/evaluate_qasper_all.py 
 bash scripts/evaluate_hotspot.sh
 ```
 
