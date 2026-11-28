@@ -23,6 +23,21 @@ def query_qasper(args, pipeline, out_path="data/qasper/predictions.jsonl"):
                 f.write(json.dumps(prediction) + "\n")
 
 
+def get_followup_query(prompt, args):
+    """Ask the LLM for a short search query covering what the evidence is missing."""
+    instruction = (
+        "\n\nThe question above needs multiple reasoning steps. Based on the passages, "
+        "write ONE short search query (entity names or key phrases) that would find "
+        "the information still missing to answer it. If nothing is missing, reply NONE. "
+        "Output only the query."
+    )
+    response = chat(prompt + instruction, args.model).strip()
+    if not response:
+        return None
+    query = response.splitlines()[0].strip()
+    return None if query.upper().startswith("NONE") else query
+
+
 def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     """
     Resumable HotpotQA evaluation.
@@ -93,7 +108,16 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
                     continue
 
                 try:
-                    prompt = get_hotpot_prompt(data, pipeline, args)
+                    hop_data = data
+                    prompt = get_hotpot_prompt(hop_data, pipeline, args)
+
+                    # Multiple hops: expand the retrieval question with a bridge query
+                    for _ in range(args.hops - 1):
+                        followup = get_followup_query(prompt, args)
+                        if not followup:
+                            break
+                        hop_data = {**hop_data, "question": f"{hop_data['question']} {followup}"}
+                        prompt = get_hotpot_prompt(hop_data, pipeline, args)
 
                     response = chat(prompt, args.model)
 
@@ -170,6 +194,9 @@ def parse_args():
     parser.add_argument("--evidence-max-len", type=int, default=250)
     parser.add_argument("--standardize-answers", action="store_true",
                         help="Use exact Unanswerable/Yes/No output wording for QASPER")
+
+    parser.add_argument("--hops", type=int, default=1,
+                        help="Retrieval hops for HotpotQA (1 = single pass)")
 
     return parser.parse_args()
 
