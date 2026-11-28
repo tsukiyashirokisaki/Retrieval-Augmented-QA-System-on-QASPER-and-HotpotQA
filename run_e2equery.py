@@ -12,7 +12,7 @@ import os
 import argparse
 
 def query_qasper(args, pipeline, out_path="data/qasper/predictions.jsonl"):
-    dataset = load_dataset("allenai/qasper", split=args.split)
+    dataset = load_dataset("allenai/qasper", args.split if args.limit is None else f"{args.split}[:{args.limit}]")
     with open(out_path, "w") as f:
         for data in tqdm(dataset):
             prompts, full_evidences = get_qasper_prompts(args, data, pipeline, args.evidence_max_len)
@@ -50,7 +50,7 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     dataset = load_dataset(
         "hotpotqa/hotpot_qa",
         "fullwiki",
-        split=args.split
+        split=args.split if args.limit is None else f"{args.split}[:{args.limit}]"
     )
     
     # Separate checkpoint file: one completed example per line
@@ -201,6 +201,7 @@ def parse_args():
                         help="Rerank retrieved candidates with a cross-encoder")
     parser.add_argument("--reranker-model", type=str,
                         default="cross-encoder/ms-marco-MiniLM-L-6-v2")
+    parser.add_argument("--limit", type=int, default=None)
 
     return parser.parse_args()
 

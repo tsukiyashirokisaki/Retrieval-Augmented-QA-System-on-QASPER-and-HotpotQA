@@ -128,7 +128,7 @@ for comparison.
 Run the experiment script, e.g.
 
 ```sh
-python run_e2equery.py --dataset qasper --split train
+python run_e2equery.py --dataset qasper --split train --limit 10
 ```
 Run all experiment, e.g.
 
@@ -144,6 +144,22 @@ Run the evaluation scripts for QASPER and HotpotQA:
 python query/evaluate_qasper_all.py 
 bash scripts/evaluate_hotspot.sh
 ```
+
+Evaluate Subset 
+```sh
+python query/evaluate_qasper.py \
+      --gold data/qasper/{split}.json \
+      --predictions predictions/qasper/{split}_{method}.jsonl \
+      --eval_subset
+
+python query/evaluate_hotpot.py \
+            --gold_file data/hotpot/${split}.json \
+            --prediction_file predictions/hotpot/${split}_${method}.jsonl  \
+            --eval_subset
+```
+Arguments:
+
+--eval_subset: Evaluate only samples with existing predictions (both answer and supporting-fact predictions). Otherwise, missing predictions are counted as zero scores.
 
 Check the scripts for their expected input paths and output formats before running evaluation.
 
