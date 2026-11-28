@@ -23,6 +23,21 @@ def query_qasper(args, pipeline, out_path="data/qasper/predictions.jsonl"):
                 f.write(json.dumps(prediction) + "\n")
 
 
+def get_followup_query(prompt, args):
+    """Ask the LLM for a short search query covering what the evidence is missing."""
+    instruction = (
+        "\n\nThe question above needs multiple reasoning steps. Based on the passages, "
+        "write ONE short search query (entity names or key phrases) that would find "
+        "the information still missing to answer it. If nothing is missing, reply NONE. "
+        "Output only the query."
+    )
+    response = chat(prompt + instruction, args.model).strip()
+    if not response:
+        return None
+    query = response.splitlines()[0].strip()
+    return None if query.upper().startswith("NONE") else query
+
+
 def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     """
     Resumable HotpotQA evaluation.
@@ -93,7 +108,16 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
                     continue
 
                 try:
-                    prompt = get_hotpot_prompt(data, pipeline, args)
+                    hop_data = data
+                    prompt = get_hotpot_prompt(hop_data, pipeline, args)
+
+                    # Multiple hops: expand the retrieval question with a bridge query
+                    for _ in range(args.hops - 1):
+                        followup = get_followup_query(prompt, args)
+                        if not followup:
+                            break
+                        hop_data = {**hop_data, "question": f"{hop_data['question']} {followup}"}
+                        prompt = get_hotpot_prompt(hop_data, pipeline, args)
 
                     response = chat(prompt, args.model)
 
@@ -171,6 +195,13 @@ def parse_args():
     parser.add_argument("--standardize-answers", action="store_true",
                         help="Use exact Unanswerable/Yes/No output wording for QASPER")
 
+    parser.add_argument("--hops", type=int, default=1,
+                        help="Retrieval hops for HotpotQA (1 = single pass)")
+    parser.add_argument("--rerank", action="store_true",
+                        help="Rerank retrieved candidates with a cross-encoder")
+    parser.add_argument("--reranker-model", type=str,
+                        default="cross-encoder/ms-marco-MiniLM-L-6-v2")
+
     return parser.parse_args()
 
 
@@ -187,16 +218,19 @@ def main():
         chunks,
         embedding_model=args.embedding_model,
         cache_dir=str(output_dir / "embeddings"),
-        cache_namespace=f"{args.dataset}/{args.split}"
+        cache_namespace=f"{args.dataset}/{args.split}",
+        rerank=args.rerank,
+        reranker_model=args.reranker_model
     )
 
     os.makedirs(f"predictions/{args.dataset}", exist_ok=True)
 
     query_fn = query_qasper if args.dataset == "qasper" else query_hotpot
+    suffix = ("_rerank" if args.rerank else "") + (f"_hops{args.hops}" if args.hops > 1 else "")
     query_fn(
         args,
         pipeline,
-        f"predictions/{args.dataset}/{args.split}_{args.method}.jsonl"
+        f"predictions/{args.dataset}/{args.split}_{args.method}{suffix}.jsonl"
     )
 
 
