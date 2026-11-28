@@ -22,20 +22,127 @@ def query_qasper(args, pipeline, out_path="data/qasper/predictions.jsonl"):
                 prediction = get_qasper_prediction(question_id, response, full_evidence)
                 f.write(json.dumps(prediction) + "\n")
 
+
 def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
+    """
+    Resumable HotpotQA evaluation.
+    - Saves every successful prediction to a JSONL checkpoint.
+    - Skips completed examples when restarted.
+    - Displays progress and estimated remaining time.
+    - Writes the final predictions in the original dictionary format.
+    """
+
+    dataset = load_dataset(
+        "hotpotqa/hotpot_qa",
+        "fullwiki",
+        split=args.split
+    )
+    
+    # Separate checkpoint file: one completed example per line
+    checkpoint_path = out_path + ".progress.jsonl"
+
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+
+    
     predictions = {
-        "answer": {},
-        "sp": {}
-    }
-    dataset = load_dataset("hotpotqa/hotpot_qa","fullwiki", split=args.split)
-    for data in dataset:
-        prompt = get_hotpot_prompt(data)
-        response = chat(prompt, model=args.model)
-        prediction = get_hotpot_prediction(data["id"], response) # type: ignore
-        predictions["answer"][data["id"]] = prediction["answer"] # type: ignore
-        predictions["sp"][data["id"]] = prediction["sp"]     # type: ignore
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(predictions, f, indent=2, ensure_ascii=False)
+            "answer": {},
+            "sp": {}
+        }
+
+    completed_ids = set()
+    
+
+    # Load previously completed predictions
+    if os.path.exists(checkpoint_path):
+        print(f"Resuming from checkpoint: {checkpoint_path}")
+
+        with open(checkpoint_path, "r", encoding="utf-8") as f:
+            for line in f:
+                try:
+                    item = json.loads(line)
+                    example_id = item["id"]
+
+                    predictions["answer"][example_id] = item["answer"]
+                    predictions["sp"][example_id] = item["sp"]
+                    completed_ids.add(example_id)
+
+                except (json.JSONDecodeError, KeyError) as e:
+                    print(f"Skipping invalid checkpoint line: {e}")
+
+    print(f"Total examples: {len(dataset)}")
+    print(f"Already completed: {len(completed_ids)}")
+    print(f"Remaining: {len(dataset) - len(completed_ids)}")
+
+    # Append new predictions instead of overwriting the checkpoint.
+    with open(checkpoint_path, "a", encoding="utf-8") as checkpoint:
+
+        with tqdm(
+            dataset,
+            total=len(dataset),
+            initial=len(completed_ids),
+            desc="HotpotQA evaluation",
+            unit="example"
+        ) as pbar:
+
+            for data in pbar:
+
+                example_id = data["id"]
+
+                # Skip examples completed in a previous run
+                if example_id in completed_ids:
+                    continue
+
+                try:
+                    prompt = get_hotpot_prompt(data, pipeline, args)
+
+                    response = chat(prompt, args.model)
+
+                    prediction = get_hotpot_prediction(example_id, response)
+
+                    answer = prediction["answer"]
+                    supporting_facts = prediction["sp"]
+
+                    # Save immediately
+                    record = {
+                        "id": example_id,
+                        "answer": answer,
+                        "sp": supporting_facts
+                    }
+
+                    checkpoint.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    checkpoint.flush()
+
+                    # Only mark completed after the checkpoint is written
+                    predictions["answer"][example_id] = answer
+                    predictions["sp"][example_id] = supporting_facts
+                    completed_ids.add(example_id)
+
+                except Exception as e:
+                    print(f"\nFailed example {example_id}: {e}")
+                    print("It will be retried when the script is restarted.")
+
+                pbar.set_postfix(
+                    completed=len(completed_ids),
+                    remaining=len(dataset) - len(completed_ids)
+                )
+
+    # Save final predictions in the original format
+    temp_path = out_path + ".tmp"
+
+    with open(temp_path, "w", encoding="utf-8") as f:
+        json.dump(
+            predictions,
+            f,
+            indent=2,
+            ensure_ascii=False
+        )
+
+    os.replace(temp_path, out_path)
+
+    print("\nEvaluation finished!")
+    print(f"Completed predictions: {len(completed_ids)}")
+    print(f"Final predictions saved to: {out_path}")
+    print(f"Checkpoint saved to: {checkpoint_path}")
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Run dataset retrieval pipeline.")

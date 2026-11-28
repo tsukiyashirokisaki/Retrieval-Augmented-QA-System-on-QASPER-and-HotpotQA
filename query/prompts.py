@@ -53,8 +53,7 @@ Requirements:
     return prompt
 
 
-def get_hotpot_prompt(data, pipeline=None):
-    """Format supplied HotpotQA context; pipeline is a compatibility argument."""
+def get_hotpot_prompt(data, pipeline, args):
     question = data["question"]
     titles = data["context"]["title"]
     sentences = data["context"]["sentences"]
@@ -64,25 +63,44 @@ def get_hotpot_prompt(data, pipeline=None):
         context += f"\nArticle: {title}\n"
         for sent_id, sentence in enumerate(sents):
             context += f"[{sent_id}] {sentence}\n"
+    # Retrieve evidence using the selected retrieval method
+    hits = pipeline.search(
+        question,
+        top_k=args.top_k,
+        method=args.method,
+        candidate_k=args.candidate_k
+    )
+
+    evidence = []
+
+    for i, hit in enumerate(hits):
+        title = hit.get("title", "Unknown article")
+        text = hit.get("text", "")
+
+        evidence.append(
+            f"[Evidence {i}]\n"
+            f"Article: {title}\n"
+            f"Text: {text}"
+        )
+
+    context = "\n\n".join(evidence)
 
     prompt = f"""Answer the question using only the provided Wikipedia articles.
-
 Question: {question}
-
 Context:
 {context}
-
 Return a JSON object with exactly these fields:
 - "answer": a concise answer to the question.
-- "supporting_facts": a list of [article_title, sentence_id] pairs
-  identifying the sentences that support your answer.
-
+- "supporting_facts": a list of [article_title, sentence_id] pairs e.g. [[
+        "World Summit of Nobel Peace Laureates",
+        0
+      ]]
+  identifying the sentences that support your answer, do not inlcude the json key "article_title" and "sentence_id"
 Use the exact article titles and zero-based sentence indices from the context.
 Include only sentences that support the answer.
 Do not use the reference answer or reference supporting facts.
 If the context does not contain enough information, say so in the answer
 and return an empty supporting_facts list.
-
 Return valid JSON only. Do not include markdown fences.
 """
     return prompt
