@@ -197,6 +197,10 @@ def parse_args():
 
     parser.add_argument("--hops", type=int, default=1,
                         help="Retrieval hops for HotpotQA (1 = single pass)")
+    parser.add_argument("--rerank", action="store_true",
+                        help="Rerank retrieved candidates with a cross-encoder")
+    parser.add_argument("--reranker-model", type=str,
+                        default="cross-encoder/ms-marco-MiniLM-L-6-v2")
 
     return parser.parse_args()
 
@@ -214,16 +218,19 @@ def main():
         chunks,
         embedding_model=args.embedding_model,
         cache_dir=str(output_dir / "embeddings"),
-        cache_namespace=f"{args.dataset}/{args.split}"
+        cache_namespace=f"{args.dataset}/{args.split}",
+        rerank=args.rerank,
+        reranker_model=args.reranker_model
     )
 
     os.makedirs(f"predictions/{args.dataset}", exist_ok=True)
 
     query_fn = query_qasper if args.dataset == "qasper" else query_hotpot
+    suffix = ("_rerank" if args.rerank else "") + (f"_hops{args.hops}" if args.hops > 1 else "")
     query_fn(
         args,
         pipeline,
-        f"predictions/{args.dataset}/{args.split}_{args.method}.jsonl"
+        f"predictions/{args.dataset}/{args.split}_{args.method}{suffix}.jsonl"
     )
 
 
