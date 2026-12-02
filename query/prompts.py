@@ -89,18 +89,34 @@ def get_hotpot_prompt(data, pipeline, args):
 Question: {question}
 Context:
 {context}
-Return a JSON object with exactly these fields:
-- "answer": a concise answer to the question.
-- "supporting_facts": a list of [article_title, sentence_id] pairs e.g. [[
-        "World Summit of Nobel Peace Laureates",
-        0
-      ]]
-  identifying the sentences that support your answer, do not inlcude the json key "article_title" and "sentence_id"
-Use the exact article titles and zero-based sentence indices from the context.
-Include only sentences that support the answer.
-Do not use the reference answer or reference supporting facts.
-If the context does not contain enough information, say so in the answer
-and return an empty supporting_facts list.
-Return valid JSON only. Do not include markdown fences.
+
+Return a JSON object with exactly two fields:
+{{
+  "answer": "string",
+  "supporting_facts": [
+    ["article title", 0]
+  ]
+}}
+
+STRICT FORMATTING RULES:
+1. supporting_facts MUST be a JSON array of two-element arrays.
+2. Each pair MUST have the format ["article title", sentence_index].
+3. The first element MUST be a string.
+4. The second element MUST be an integer.
+5. NEVER represent a pair using curly braces {{}}.
+6. NEVER generate Python tuples or sets.
+7. Do not use "article_title" or "sentence_id" as JSON keys.
+
+Example of VALID output:
+{{
+  "answer": "Example answer.",
+  "supporting_facts": [["Animorphs", 3], ["Animorphs", 4]]
+}}
+
+Example of INVALID output:
+{{
+  "answer": "Example answer.",
+  "supporting_facts": [{{"Animorphs", 3}}, {{"Animorphs", 4}}]
+}}
 """
     return prompt

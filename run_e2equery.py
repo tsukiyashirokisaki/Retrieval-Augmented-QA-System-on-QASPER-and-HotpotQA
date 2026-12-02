@@ -227,7 +227,7 @@ def main():
     os.makedirs(f"predictions/{args.dataset}", exist_ok=True)
 
     query_fn = query_qasper if args.dataset == "qasper" else query_hotpot
-    suffix = ("_rerank" if args.rerank else "") + (f"_hops{args.hops}" if args.hops > 1 else "")
+    suffix = ("_rerank" if args.rerank else "") + f"_hops{args.hops}"
     query_fn(
         args,
         pipeline,
