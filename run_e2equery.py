@@ -10,9 +10,19 @@ from run_retrieval import prepare_inputs
 from tqdm import tqdm
 import os
 import argparse
+import random
+
+def load_limited_dataset(path, split, limit, *config):
+    """Load a split; fractional limits select a reproducible random subset."""
+    dataset = load_dataset(path, *config, split=split)
+    if limit is None or limit == 1:
+        return dataset
+    count = max(1, int(len(dataset) * limit)) if limit > 0 and len(dataset) else 0
+    indices = random.Random(42).sample(range(len(dataset)), count)
+    return dataset.select(indices)
 
 def query_qasper(args, pipeline, out_path="data/qasper/predictions.jsonl"):
-    dataset = load_dataset("allenai/qasper", args.split if args.limit is None else f"{args.split}[:{args.limit}]")
+    dataset = load_limited_dataset("allenai/qasper", args.split, args.limit)
     with open(out_path, "w") as f:
         for data in tqdm(dataset):
             prompts, full_evidences = get_qasper_prompts(args, data, pipeline, args.evidence_max_len)
@@ -47,11 +57,7 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     - Writes the final predictions in the original dictionary format.
     """
 
-    dataset = load_dataset(
-        "hotpotqa/hotpot_qa",
-        "fullwiki",
-        split=args.split if args.limit is None else f"{args.split}[:{args.limit}]"
-    )
+    dataset = load_limited_dataset("hotpotqa/hotpot_qa", args.split, args.limit, "fullwiki")
     
     # Separate checkpoint file: one completed example per line
     checkpoint_path = out_path + ".progress.jsonl"
@@ -201,9 +207,13 @@ def parse_args():
                         help="Rerank retrieved candidates with a cross-encoder")
     parser.add_argument("--reranker-model", type=str,
                         default="cross-encoder/ms-marco-MiniLM-L-6-v2")
-    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--limit", type=float, default=None,
+                        help="Fraction of the split to run (0 to 1; reproducible random sample, seed 42)")
 
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.limit is not None and not 0 <= args.limit <= 1:
+        parser.error("--limit must be a fraction between 0 and 1")
+    return args
 
 
 def main():
