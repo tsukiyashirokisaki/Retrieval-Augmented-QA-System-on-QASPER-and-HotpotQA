@@ -12,9 +12,12 @@ import os
 import argparse
 import random
 
-def load_limited_dataset(path, split, limit, *config):
-    """Load a split; a positive limit selects that many reproducible samples."""
+def load_limited_dataset(path, split, limit, *config, allowed_ids=None):
+    """Load a split, optionally restrict it to IDs represented by the corpus."""
     dataset = load_dataset(path, *config, split=split)
+    if allowed_ids is not None:
+        allowed_ids = set(map(str, allowed_ids))
+        dataset = dataset.filter(lambda row: str(row.get("_id", row.get("id", ""))) in allowed_ids)
     if limit is None or limit == 0 or limit >= len(dataset):
         return dataset
     indices = random.Random(42).sample(range(len(dataset)), limit)
@@ -56,7 +59,12 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     - Writes the final predictions in the original dictionary format.
     """
 
-    dataset = load_limited_dataset("hotpotqa/hotpot_qa", args.split, args.limit, "fullwiki")
+    processed = load_processed_split(args.split, "hotpot", PROCESSED_DIR)
+    processed_ids = {row["question_id"] for row in processed["questions"]}
+    dataset = load_limited_dataset(
+        "hotpotqa/hotpot_qa", args.split, args.limit, "fullwiki",
+        allowed_ids=processed_ids,
+    )
     
     # Separate checkpoint file: one completed example per line
     checkpoint_path = out_path + ".progress.jsonl"
@@ -114,7 +122,8 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
 
                 try:
                     hop_data = data
-                    prompt = get_hotpot_prompt(hop_data, pipeline, args)
+                    prompt, evidence_map = get_hotpot_prompt(
+                        hop_data, pipeline, args, return_evidence_map=True)
 
                     # Multiple hops: expand the retrieval question with a bridge query
                     for _ in range(args.hops - 1):
@@ -122,11 +131,12 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
                         if not followup:
                             break
                         hop_data = {**hop_data, "question": f"{hop_data['question']} {followup}"}
-                        prompt = get_hotpot_prompt(hop_data, pipeline, args)
+                        prompt, evidence_map = get_hotpot_prompt(
+                            hop_data, pipeline, args, return_evidence_map=True)
 
                     response = chat(prompt, args.model)
 
-                    prediction = get_hotpot_prediction(example_id, response)
+                    prediction = get_hotpot_prediction(example_id, response, evidence_map)
 
                     answer = prediction["answer"]
                     supporting_facts = prediction["sp"]

@@ -101,8 +101,10 @@ The default data root is `data_preprocessing/data/processed/`; override it with
 `--processed-dir`. Full results and Recall/Precision/MRR at k are saved under
 `artifacts/dataset_retrieval/<dataset>/<split>/`, replacing the previous run.
 BM25 runs locally. Dense/hybrid require Ollama and `qwen3-embedding:8b`
-(`ollama pull qwen3-embedding:8b`). Current HotpotQA preprocessing caps train/validation
-at 100 records; remove the temporary cap in `prepare_hotpotqa.py` for a full run.
+(`ollama pull qwen3-embedding:8b`). HotpotQA queries are restricted to IDs present
+in the processed split, so quick runs stay aligned with the indexed corpus. For full
+evaluation, preprocess the full split with `python data_preprocessing/prepare_hotpotqa.py`
+before running `run_e2equery.py`.
 
 ## 6. Process the Evaluation Dataset
 
