@@ -121,18 +121,18 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
                     continue
 
                 try:
-                    hop_data = data
+                    evidence_map = []
                     prompt, evidence_map = get_hotpot_prompt(
-                        hop_data, pipeline, args, return_evidence_map=True)
+                        data, pipeline, args, return_evidence_map=True)
 
-                    # Multiple hops: expand the retrieval question with a bridge query
+                    # Retrieve each missing hop separately and accumulate its evidence.
                     for _ in range(args.hops - 1):
                         followup = get_followup_query(prompt, args)
                         if not followup:
                             break
-                        hop_data = {**hop_data, "question": f"{hop_data['question']} {followup}"}
                         prompt, evidence_map = get_hotpot_prompt(
-                            hop_data, pipeline, args, return_evidence_map=True)
+                            data, pipeline, args, return_evidence_map=True,
+                            retrieval_query=followup, prior_evidence=evidence_map)
 
                     response = chat(prompt, args.model)
 
