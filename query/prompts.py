@@ -3,6 +3,7 @@
 Prompt construction is kept separate from retrieval, model calls and scoring.
 """
 
+from data_preprocessing.text_utils import normalize_for_match
 
 def get_qasper_prompt(data, question, evidence_texts, evidence_max_len=250,
                       standardize_answers=False):
@@ -53,16 +54,36 @@ Requirements:
     return prompt
 
 
-def get_hotpot_prompt(data, pipeline, args):
-    question = data["question"]
-    titles = data["context"]["title"]
-    sentences = data["context"]["sentences"]
+def _hotpot_retrieved_sentences(data, hits):
+    """Return retrieved source sentences with their original context coordinates."""
+    
+    title_sentences = {}
+    for title, sentences in zip(data["context"]["title"], data["context"]["sentences"]):
+        title_sentences[normalize_for_match(title)] = {}
+        for index, sentence in enumerate(sentences):
+            title_sentences[normalize_for_match(title)].setdefault(
+                normalize_for_match(sentence), []).append(index)
 
-    context = ""
-    for title, sents in zip(titles, sentences):
-        context += f"\nArticle: {title}\n"
-        for sent_id, sentence in enumerate(sents):
-            context += f"[{sent_id}] {sentence}\n"
+    rows = []
+    for hit in hits:
+        title = str(hit.get("title", "Unknown article"))
+        refs = hit.get("source_paragraphs") or []
+        # Hotpot chunks preserve each source sentence as an individual paragraph.
+        # Keep a fallback for older/prebuilt chunks without provenance metadata.
+        source_sentences = [ref.get("paragraph_text", "") for ref in refs if ref.get("paragraph_text")]
+        if not source_sentences and hit.get("text"):
+            source_sentences = [part.strip() for part in hit["text"].splitlines() if part.strip()]
+        for sentence in source_sentences:
+            indices = title_sentences.get(normalize_for_match(title), {}).get(
+                normalize_for_match(sentence), [])
+            for index in indices:
+                rows.append((title, index, sentence))
+    # A source sentence can occur in overlapping chunks; list it only once.
+    return list(dict.fromkeys(rows))
+
+
+def get_hotpot_prompt(data, pipeline, args, return_evidence_map=False):
+    question = data["question"]
     # Retrieve evidence using the selected retrieval method
     hits = pipeline.search(
         question,
@@ -71,17 +92,11 @@ def get_hotpot_prompt(data, pipeline, args):
         candidate_k=args.candidate_k
     )
 
-    evidence = []
-
-    for i, hit in enumerate(hits):
-        title = hit.get("title", "Unknown article")
-        text = hit.get("text", "")
-
-        evidence.append(
-            f"[Evidence {i}]\n"
-            f"Article: {title}\n"
-            f"Text: {text}"
-        )
+    evidence_map = _hotpot_retrieved_sentences(data, hits)
+    evidence = [
+        f"[Evidence {i}] Article: {title} | Original sentence index: {sent_id}\n{sentence}"
+        for i, (title, sent_id, sentence) in enumerate(evidence_map)
+    ]
 
     context = "\n\n".join(evidence)
 
@@ -89,18 +104,17 @@ def get_hotpot_prompt(data, pipeline, args):
 Question: {question}
 Context:
 {context}
-Return a JSON object with exactly these fields:
-- "answer": a concise answer to the question.
-- "supporting_facts": a list of [article_title, sentence_id] pairs e.g. [[
-        "World Summit of Nobel Peace Laureates",
-        0
-      ]]
-  identifying the sentences that support your answer, do not inlcude the json key "article_title" and "sentence_id"
-Use the exact article titles and zero-based sentence indices from the context.
-Include only sentences that support the answer.
-Do not use the reference answer or reference supporting facts.
-If the context does not contain enough information, say so in the answer
-and return an empty supporting_facts list.
-Return valid JSON only. Do not include markdown fences.
+
+Return a JSON object with exactly two fields:
+{{
+  "answer": "string",
+  "evidence_ids": [0, 2]
+}}
+
+STRICT FORMATTING RULES:
+Select supporting evidence only by its Evidence ID. Return each ID at most once.
+Do not invent IDs. Return an empty evidence_ids array if no retrieved sentence supports the answer.
+The application will convert selected IDs to the original article title and sentence index.
+Return only valid JSON, with no Markdown fences or extra text.
 """
-    return prompt
+    return (prompt, evidence_map) if return_evidence_map else prompt

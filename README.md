@@ -101,8 +101,10 @@ The default data root is `data_preprocessing/data/processed/`; override it with
 `--processed-dir`. Full results and Recall/Precision/MRR at k are saved under
 `artifacts/dataset_retrieval/<dataset>/<split>/`, replacing the previous run.
 BM25 runs locally. Dense/hybrid require Ollama and `qwen3-embedding:8b`
-(`ollama pull qwen3-embedding:8b`). Current HotpotQA preprocessing caps train/validation
-at 100 records; remove the temporary cap in `prepare_hotpotqa.py` for a full run.
+(`ollama pull qwen3-embedding:8b`). HotpotQA queries are restricted to IDs present
+in the processed split, so quick runs stay aligned with the indexed corpus. For full
+evaluation, preprocess the full split with `python data_preprocessing/prepare_hotpotqa.py`
+before running `run_e2equery.py`.
 
 ## 6. Process the Evaluation Dataset
 
@@ -128,8 +130,11 @@ for comparison.
 Run the experiment script, e.g.
 
 ```sh
-python run_e2equery.py --dataset qasper --split train
+python run_e2equery.py --dataset qasper --split train --limit 100
 ```
+`--limit` is a sample count. Positive values randomly select that many examples
+(or the full split if it is smaller), reproducibly using seed 42. Omit `--limit`
+or use `--limit 0` to run the full split.
 Run all experiment, e.g.
 
 ```sh
@@ -144,6 +149,22 @@ Run the evaluation scripts for QASPER and HotpotQA:
 python query/evaluate_qasper_all.py 
 bash scripts/evaluate_hotspot.sh
 ```
+
+Evaluate Subset 
+```sh
+python query/evaluate_qasper.py \
+      --gold data/qasper/{split}.json \
+      --predictions predictions/qasper/{split}_{method}.jsonl \
+      --eval_subset
+
+python query/evaluate_hotpot.py \
+            --gold_file data/hotpot/${split}.json \
+            --prediction_file predictions/hotpot/${split}_${method}.jsonl  \
+            --eval_subset
+```
+Arguments:
+
+--eval_subset: Evaluate only samples with existing predictions (both answer and supporting-fact predictions). Otherwise, missing predictions are counted as zero scores.
 
 Check the scripts for their expected input paths and output formats before running evaluation.
 

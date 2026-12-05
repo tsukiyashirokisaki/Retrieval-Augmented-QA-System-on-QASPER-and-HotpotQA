@@ -42,13 +42,28 @@ def get_qasper_prediction(question_id, response, full_evidence):
 
     return prediction
 
-def get_hotpot_prediction(question_id, response):
+def get_hotpot_prediction(question_id, response, evidence_map=None):
     try:
         result = json.loads(response)
+        selected = result.get("evidence_ids", [])
+        if evidence_map is None:
+            supporting_facts = result.get("supporting_facts", [])
+        else:
+            supporting_facts = []
+            seen = set()
+            for evidence_id in selected:
+                if isinstance(evidence_id, bool) or not isinstance(evidence_id, int):
+                    continue
+                if 0 <= evidence_id < len(evidence_map):
+                    title, sent_id, _sentence = evidence_map[evidence_id]
+                    pair = [title, sent_id]
+                    if tuple(pair) not in seen:
+                        supporting_facts.append(pair)
+                        seen.add(tuple(pair))
         prediction = {
             "id": question_id,
             "answer": result["answer"],
-            "sp": result["supporting_facts"]
+            "sp": supporting_facts
         }
 
     except (json.JSONDecodeError, KeyError, TypeError) as e:

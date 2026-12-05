@@ -95,7 +95,14 @@ def get_answers_and_evidence(data, text_evidence_only):
     return answers_and_evidence
 
 
-def evaluate(gold, predicted):
+def evaluate(gold, predicted, eval_subset=False):
+    if eval_subset:
+        gold = {
+            question_id: references
+            for question_id, references in gold.items()
+            if question_id in predicted
+        }
+
     max_answer_f1s = []
     max_evidence_f1s = []
     max_answer_f1s_by_type = {
@@ -105,32 +112,50 @@ def evaluate(gold, predicted):
         "none": [],
     }
     num_missing_predictions = 0
+
     for question_id, references in gold.items():
         if question_id not in predicted:
             num_missing_predictions += 1
             max_answer_f1s.append(0.0)
             max_evidence_f1s.append(0.0)
             continue
+
         answer_f1s_and_types = [
-            (token_f1_score(predicted[question_id]["answer"], reference["answer"]),
-             reference["type"])
-            for reference in gold[question_id]
+            (
+                token_f1_score(predicted[question_id]["answer"], reference["answer"]),
+                reference["type"],
+            )
+            for reference in references
         ]
-        max_answer_f1, answer_type = sorted(answer_f1s_and_types, key=lambda x: x[0], reverse=True)[0]
+
+        max_answer_f1, answer_type = max(
+            answer_f1s_and_types, key=lambda x: x[0]
+        )
+
         max_answer_f1s.append(max_answer_f1)
         max_answer_f1s_by_type[answer_type].append(max_answer_f1)
+
         evidence_f1s = [
-            paragraph_f1_score(predicted[question_id]["evidence"], reference["evidence"])
-            for reference in gold[question_id]
+            paragraph_f1_score(
+                predicted[question_id]["evidence"],
+                reference["evidence"],
+            )
+            for reference in references
         ]
+
         max_evidence_f1s.append(max(evidence_f1s))
 
     mean = lambda x: sum(x) / len(x) if x else 0.0
+
     return {
         "Answer F1": mean(max_answer_f1s),
-        "Answer F1 by type": {key: mean(value) for key, value in max_answer_f1s_by_type.items()},
+        "Answer F1 by type": {
+            key: mean(value)
+            for key, value in max_answer_f1s_by_type.items()
+        },
         "Evidence F1": mean(max_evidence_f1s),
-        "Missing predictions": num_missing_predictions
+        "Missing predictions": num_missing_predictions,
+        "Evaluated questions": len(gold),
     }
 
 if __name__ == "__main__":
@@ -153,6 +178,11 @@ if __name__ == "__main__":
         action="store_true",
         help="If set, the evaluator will ignore evidence in figures and tables while reporting evidence f1"
     )
+    parser.add_argument(
+        "--eval_subset",
+        action="store_true",
+        help="Evaluate only questions with existing predictions",
+    )
     args = parser.parse_args()
     gold_data = json.load(open(args.gold))
     gold_answers_and_evidence = get_answers_and_evidence(gold_data, args.text_evidence_only)
@@ -163,5 +193,5 @@ if __name__ == "__main__":
             "answer": prediction_data["predicted_answer"],
             "evidence": prediction_data["predicted_evidence"]
         }
-    evaluation_output = evaluate(gold_answers_and_evidence, predicted_answers_and_evidence)
+    evaluation_output = evaluate(gold_answers_and_evidence, predicted_answers_and_evidence,eval_subset=args.eval_subset)
     print(json.dumps(evaluation_output, indent=2))

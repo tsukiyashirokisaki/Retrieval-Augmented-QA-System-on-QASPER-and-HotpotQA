@@ -4,6 +4,7 @@ import ujson as json
 import re
 import string
 from collections import Counter
+import argparse
 
 def normalize_answer(s):
 
@@ -80,50 +81,70 @@ def update_sp(metrics, prediction, gold):
     metrics['sp_recall'] += recall
     return em, prec, recall
 
-def eval(gold_file, prediction_file):
+def eval(gold_file, prediction_file, eval_subset=False):
     with open(prediction_file) as f:
         prediction = json.load(f)
     with open(gold_file) as f:
         gold = json.load(f)
 
-    metrics = {'em': 0, 'f1': 0, 'prec': 0, 'recall': 0,
+    # Only evaluate samples with both answer and supporting-fact predictions
+    if eval_subset:
+        valid_ids = set(prediction['answer']) & set(prediction['sp'])
+        gold = [dp for dp in gold if dp['_id'] in valid_ids]
+
+    print(f"Evaluating {len(gold)} samples")
+
+    metrics = {
+        'em': 0, 'f1': 0, 'prec': 0, 'recall': 0,
         'sp_em': 0, 'sp_f1': 0, 'sp_prec': 0, 'sp_recall': 0,
-        'joint_em': 0, 'joint_f1': 0, 'joint_prec': 0, 'joint_recall': 0}
+        'joint_em': 0, 'joint_f1': 0, 'joint_prec': 0, 'joint_recall': 0
+    }
+
     for dp in gold:
         cur_id = dp['_id']
-        can_eval_joint = True
-        if cur_id not in prediction['answer']:
-            print('missing answer {}'.format(cur_id))
-            can_eval_joint = False
-        else:
-            em, prec, recall = update_answer(
-                metrics, prediction['answer'][cur_id], dp['answer'])
-        if cur_id not in prediction['sp']:
-            print('missing sp fact {}'.format(cur_id))
-            can_eval_joint = False
-        else:
-            sp_em, sp_prec, sp_recall = update_sp(
-                metrics, prediction['sp'][cur_id], dp['supporting_facts'])
 
-        if can_eval_joint:
-            joint_prec = prec * sp_prec
-            joint_recall = recall * sp_recall
-            if joint_prec + joint_recall > 0:
-                joint_f1 = 2 * joint_prec * joint_recall / (joint_prec + joint_recall)
-            else:
-                joint_f1 = 0.
-            joint_em = em * sp_em
+        em, prec, recall = update_answer(
+            metrics, prediction['answer'][cur_id], dp['answer']
+        )
 
-            metrics['joint_em'] += joint_em
-            metrics['joint_f1'] += joint_f1
-            metrics['joint_prec'] += joint_prec
-            metrics['joint_recall'] += joint_recall
+        sp_em, sp_prec, sp_recall = update_sp(
+            metrics, prediction['sp'][cur_id], dp['supporting_facts']
+        )
+
+        joint_prec = prec * sp_prec
+        joint_recall = recall * sp_recall
+
+        joint_f1 = (
+            2 * joint_prec * joint_recall / (joint_prec + joint_recall)
+            if joint_prec + joint_recall > 0 else 0.
+        )
+        joint_em = em * sp_em
+
+        metrics['joint_em'] += joint_em
+        metrics['joint_f1'] += joint_f1
+        metrics['joint_prec'] += joint_prec
+        metrics['joint_recall'] += joint_recall
 
     N = len(gold)
-    for k in metrics.keys():
+    if N == 0:
+        print("No matching samples found.")
+        return
+
+    for k in metrics:
         metrics[k] /= N
 
     print(metrics)
 
 if __name__ == '__main__':
-    eval(sys.argv[1], sys.argv[2])
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--gold_file', type=str, help='Path to gold JSON file')
+    parser.add_argument('--prediction_file', type=str, help='Path to prediction JSON file')
+    parser.add_argument(
+        '--eval_subset',
+        action='store_true',
+        help='Evaluate only samples with both answer and supporting-fact predictions'
+    )
+
+    args = parser.parse_args()
+
+    eval(args.gold_file, args.prediction_file, args.eval_subset)

@@ -10,9 +10,21 @@ from run_retrieval import prepare_inputs
 from tqdm import tqdm
 import os
 import argparse
+import random
+
+def load_limited_dataset(path, split, limit, *config, allowed_ids=None):
+    """Load a split, optionally restrict it to IDs represented by the corpus."""
+    dataset = load_dataset(path, *config, split=split)
+    if allowed_ids is not None:
+        allowed_ids = set(map(str, allowed_ids))
+        dataset = dataset.filter(lambda row: str(row.get("_id", row.get("id", ""))) in allowed_ids)
+    if limit is None or limit == 0 or limit >= len(dataset):
+        return dataset
+    indices = random.Random(42).sample(range(len(dataset)), limit)
+    return dataset.select(indices)
 
 def query_qasper(args, pipeline, out_path="data/qasper/predictions.jsonl"):
-    dataset = load_dataset("allenai/qasper", split=args.split)
+    dataset = load_limited_dataset("allenai/qasper", args.split, args.limit)
     with open(out_path, "w") as f:
         for data in tqdm(dataset):
             prompts, full_evidences = get_qasper_prompts(args, data, pipeline, args.evidence_max_len)
@@ -47,10 +59,11 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     - Writes the final predictions in the original dictionary format.
     """
 
-    dataset = load_dataset(
-        "hotpotqa/hotpot_qa",
-        "fullwiki",
-        split=args.split
+    processed = load_processed_split(args.split, "hotpot", PROCESSED_DIR)
+    processed_ids = {row["question_id"] for row in processed["questions"]}
+    dataset = load_limited_dataset(
+        "hotpotqa/hotpot_qa", args.split, args.limit, "fullwiki",
+        allowed_ids=processed_ids,
     )
     
     # Separate checkpoint file: one completed example per line
@@ -109,7 +122,8 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
 
                 try:
                     hop_data = data
-                    prompt = get_hotpot_prompt(hop_data, pipeline, args)
+                    prompt, evidence_map = get_hotpot_prompt(
+                        hop_data, pipeline, args, return_evidence_map=True)
 
                     # Multiple hops: expand the retrieval question with a bridge query
                     for _ in range(args.hops - 1):
@@ -117,11 +131,12 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
                         if not followup:
                             break
                         hop_data = {**hop_data, "question": f"{hop_data['question']} {followup}"}
-                        prompt = get_hotpot_prompt(hop_data, pipeline, args)
+                        prompt, evidence_map = get_hotpot_prompt(
+                            hop_data, pipeline, args, return_evidence_map=True)
 
                     response = chat(prompt, args.model)
 
-                    prediction = get_hotpot_prediction(example_id, response)
+                    prediction = get_hotpot_prediction(example_id, response, evidence_map)
 
                     answer = prediction["answer"]
                     supporting_facts = prediction["sp"]
@@ -201,8 +216,13 @@ def parse_args():
                         help="Rerank retrieved candidates with a cross-encoder")
     parser.add_argument("--reranker-model", type=str,
                         default="cross-encoder/ms-marco-MiniLM-L-6-v2")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="Number of samples to run; 0 or omitted means all")
 
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.limit is not None and args.limit < 0:
+        parser.error("--limit cannot be negative")
+    return args
 
 
 def main():
@@ -226,7 +246,7 @@ def main():
     os.makedirs(f"predictions/{args.dataset}", exist_ok=True)
 
     query_fn = query_qasper if args.dataset == "qasper" else query_hotpot
-    suffix = ("_rerank" if args.rerank else "") + (f"_hops{args.hops}" if args.hops > 1 else "")
+    suffix = ("_rerank" if args.rerank else "") + f"_hops{args.hops}"
     query_fn(
         args,
         pipeline,
