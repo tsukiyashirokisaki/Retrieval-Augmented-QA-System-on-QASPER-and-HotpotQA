@@ -222,8 +222,8 @@ def main():
     train_records, validation_records, test_records = load_hotpotqa()
 
     # FOR TESTING PURPOSES - REMOVE AFTER
-    train_records = train_records[:100]
-    validation_records = validation_records[:100]
+    #train_records = train_records[:100]
+    #validation_records = validation_records[:100]
 
     datasets = {
         "train": train_records,

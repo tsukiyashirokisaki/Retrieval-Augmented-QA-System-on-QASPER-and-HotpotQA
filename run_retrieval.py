@@ -42,6 +42,10 @@ def main():
     parser.add_argument("--seed", type=int, default=42, help="Seed for sampling the shared question subset")
     parser.add_argument("--warmup", type=int, default=1, help="Unscored searches per method before timing")
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/dataset_retrieval"))
+    parser.add_argument("--resume", action="store_true", help="Continue from an existing results.jsonl instead of overwriting it")
+    parser.add_argument("--rerank", action="store_true",help="Rerank candidates with a cross-encoder")
+    parser.add_argument("--reranker-model", default="cross-encoder/ms-marco-MiniLM-L-6-v2")
+    
     args = parser.parse_args()
     if args.top_k < 1 or args.candidate_k < 1 or args.limit < 0:
         parser.error("top-k/candidate-k must be positive; limit cannot be negative")
@@ -77,7 +81,8 @@ def main():
             parser.error(f"No matching embedding cache in {cache_dir}; stopped without rebuilding embeddings")
     start = perf_counter()
     pipeline = RetrievalPipeline(chunks, embedding_model=args.embedding_model,
-                                 cache_dir=str(cache_dir), cache_namespace=namespace)
+                             cache_dir=str(cache_dir), cache_namespace=namespace,
+                             rerank=args.rerank, reranker_model=args.reranker_model)
     bm25_setup = perf_counter() - start
     print(f"Loaded {len(chunks)} chunks; running {len(questions)} questions.")
     print("QASPER searches the question's paper; HotpotQA searches the entire split corpus.")
@@ -94,16 +99,34 @@ def main():
         pipeline._get_dense()
         summary["dense_index_setup_seconds"] = perf_counter() - start
     (output_dir / "manifest.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    with (output_dir / "results.jsonl").open("w", encoding="utf-8") as output:
+
+    results_path = output_dir / "results.jsonl"
+    prior = []
+    if args.resume and results_path.exists():
+        for line in results_path.read_text(encoding="utf-8").splitlines():
+            try:
+                prior.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass  # drops a line cut off by the crash
+        with results_path.open("w", encoding="utf-8") as f:
+            for row in prior:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        print(f"Resuming: {len(prior)} results already saved.")
+
+    with results_path.open("a" if args.resume else "w", encoding="utf-8") as output:
         for method in methods:
-            scores = []
-            latencies = []
+            rows = [r for r in prior if r["method"] == method]
+            done_ids = {r["question_id"] for r in rows}
+            scores = [r["metrics"] for r in rows if r["metrics"]]
+            latencies = [r["latency_seconds"] for r in rows]
             q = questions[0]
             for _ in range(args.warmup):
                 pipeline.search(q["question"], top_k=args.top_k, method=method,
                     document_id=q.get("doc_id") if args.dataset == "qasper" else None,
                     candidate_k=args.candidate_k)
             for q in questions:
+                if q["question_id"] in done_ids:
+                    continue
                 start = perf_counter()
                 hits = pipeline.search(q["question"], top_k=args.top_k, method=method,
                     document_id=q.get("doc_id") if args.dataset == "qasper" else None,
