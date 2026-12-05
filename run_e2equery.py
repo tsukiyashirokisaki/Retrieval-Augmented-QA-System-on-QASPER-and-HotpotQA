@@ -13,12 +13,11 @@ import argparse
 import random
 
 def load_limited_dataset(path, split, limit, *config):
-    """Load a split; fractional limits select a reproducible random subset."""
+    """Load a split; a positive limit selects that many reproducible samples."""
     dataset = load_dataset(path, *config, split=split)
-    if limit is None or limit == 1:
+    if limit is None or limit == 0 or limit >= len(dataset):
         return dataset
-    count = max(1, int(len(dataset) * limit)) if limit > 0 and len(dataset) else 0
-    indices = random.Random(42).sample(range(len(dataset)), count)
+    indices = random.Random(42).sample(range(len(dataset)), limit)
     return dataset.select(indices)
 
 def query_qasper(args, pipeline, out_path="data/qasper/predictions.jsonl"):
@@ -207,12 +206,12 @@ def parse_args():
                         help="Rerank retrieved candidates with a cross-encoder")
     parser.add_argument("--reranker-model", type=str,
                         default="cross-encoder/ms-marco-MiniLM-L-6-v2")
-    parser.add_argument("--limit", type=float, default=None,
-                        help="Fraction of the split to run (0 to 1; reproducible random sample, seed 42)")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="Number of samples to run; 0 or omitted means all")
 
     args = parser.parse_args()
-    if args.limit is not None and not 0 <= args.limit <= 1:
-        parser.error("--limit must be a fraction between 0 and 1")
+    if args.limit is not None and args.limit < 0:
+        parser.error("--limit cannot be negative")
     return args
 
 

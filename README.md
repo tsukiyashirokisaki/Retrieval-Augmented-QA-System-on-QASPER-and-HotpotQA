@@ -128,11 +128,11 @@ for comparison.
 Run the experiment script, e.g.
 
 ```sh
-python run_e2equery.py --dataset qasper --split train --limit 0.01
+python run_e2equery.py --dataset qasper --split train --limit 100
 ```
-`--limit` accepts a fraction from 0 to 1. Values below 1 randomly select that
-fraction of the split (at least one example when the split is nonempty),
-reproducibly using seed 42; `1` runs the full split.
+`--limit` is a sample count. Positive values randomly select that many examples
+(or the full split if it is smaller), reproducibly using seed 42. Omit `--limit`
+or use `--limit 0` to run the full split.
 Run all experiment, e.g.
 
 ```sh
