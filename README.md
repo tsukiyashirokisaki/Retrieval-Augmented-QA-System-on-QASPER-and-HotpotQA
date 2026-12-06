@@ -1,4 +1,17 @@
-# CS6400-Project
+# Retrieval-augmented question answering
+
+This repository evaluates QASPER question answering using BM25, dense retrieval,
+hybrid retrieval with reciprocal-rank fusion, and hybrid retrieval followed by a
+cross-encoder reranker. Each question searches only its own paper. The same
+paragraph-aware chunks are used for all methods, and the model receives the
+full text of the five selected chunks.
+
+The experiments used `embeddinggemma:300m` for embeddings, `gemma4:e4b` for
+answers, and `cross-encoder/ms-marco-MiniLM-L6-v2` for reranking. Dense search
+used exact cosine search in PostgreSQL/pgvector; BM25 runs in memory. Chunks
+target 256 tokens, with a maximum of 384 and 48-token overlap for long
+paragraphs. Reranking uses up to 20 candidates, a 512-token input limit, and
+returns five chunks.
 
 ## Architecture
 
@@ -43,263 +56,170 @@ flowchart TD
     Pred --> AnsEval[Answer and supporting fact evaluators]
 ```
 
-## 1. Installation
+## Setup
 
-Create and activate the Conda environment, then install the project dependencies.
+The commands below use Bash from the repository root. They require Python 3.11,
+[Ollama](https://ollama.com/), Docker with Compose, and enough compute and disk
+space for the models and dataset.
 
-```sh
-conda create -n db_project python=3.11 -y
-conda activate db_project
-pip install -r requirements.txt
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+# Start a dedicated Ollama server with the experiment's context length.
+export OLLAMA_HOST=127.0.0.1:11435
+export OLLAMA_CONTEXT_LENGTH=16384
+export OLLAMA_NUM_PARALLEL=1
+ollama serve > ollama-qasper.log 2>&1 &
+for i in {1..60}; do
+  curl -fsS http://127.0.0.1:11435/api/tags >/dev/null && break
+  sleep 1
+done
+curl -fsS http://127.0.0.1:11435/api/tags >/dev/null
+ollama pull embeddinggemma:300m
+ollama pull gemma4:e4b
+
+# Use an alphanumeric password; keep it consistent with an existing volume.
+export VECTOR_DB_PASSWORD='choose-a-local-password'
+docker compose -f compose.vector-db.yml up -d
+export VECTOR_DATABASE_URL="postgresql://cs6400:${VECTOR_DB_PASSWORD}@127.0.0.1:5433/cs6400"
 ```
 
-## 2. Start the LLM Server
+Wait until `docker compose -f compose.vector-db.yml ps` shows the database as
+healthy. The tokenizer, dataset, and cross-encoder download on first use.
+The Ollama context setting must be present when the server starts; check its
+log for prompt truncation. The reranker commands below use the CPU.
 
-Start Ollama with the Gemma 4e4b model:
+## Prepare QASPER and index embeddings
 
-```sh
-ollama run gemma4:e4b 
-```
-
-Keep the model available while running experiments.
-
-## 3. Process Datasets
-
-Run the preprocessing scripts to prepare QASPER and HotpotQA for retrieval-augmented generation (RAG).
-
-```sh
+```bash
 python data_preprocessing/prepare_qasper.py
-python data_preprocessing/prepare_hotpotqa.py
+
+# Build one embedding cache per split, then import it into pgvector.
+for split in validation test; do
+  python run_retrieval.py --dataset qasper --split "$split" --method dense \
+    --limit 1 --embedding-model embeddinggemma:300m --dense-backend numpy \
+    --embedding-cache-dir artifacts/qasper_embeddings \
+    --output-dir "results/qasper/cache_setup/$split"
+  python -m retrieval.index_vectors --dataset qasper --split "$split" \
+    --embedding-model embeddinggemma:300m --cache-dir artifacts/qasper_embeddings
+done
 ```
 
-The preprocessing scripts generate raw and processed data as needed. Processed data is organized by dataset split under `data/processed/`.
+Preprocessing downloads the QASPER v0.3 train, validation, and test splits and
+writes raw and processed data under `data_preprocessing/data/`. It reuses
+existing raw files when all expected files exist; otherwise it downloads and
+rewrites all three raw split files. See
+`data_preprocessing/load_qasper.py` for the pinned dataset revision. Caches,
+data, and results are Git-ignored. A matching cache may be reused instead of
+re-embedding. Embedding generation can take time.
 
-Expected directory structure:
+## Run the experiments
 
-```text
-data/
-├── raw/
-└── processed/
-    ├── qasper/
-    │   ├── train/
-    │   ├── validation/
-    │   └── test/
-    └── hotpotqa/
-        ├── train/
-        └── validation/
+For retrieval, evaluate the same seeded subset of 100 validation questions
+for all methods:
+
+```bash
+for method in all reranked; do
+  python run_retrieval.py --dataset qasper --split validation --method "$method" \
+    --limit 100 --seed 42 --top-k 5 --candidate-k 20 \
+    --embedding-model embeddinggemma:300m --dense-backend pgvector \
+    --vector-search exact --reranker-device cpu \
+    --output-dir "results/qasper/retrieval_$method"
+done
 ```
 
-Each processed split contains the following files:
+`all` runs BM25, dense, and hybrid; `reranked` runs hybrid plus the
+cross-encoder. Each output directory contains a manifest, question-level
+results, and a summary. Retrieval reports Recall@5, Precision@5, MRR@5, and
+query latency; quality averages exclude questions without mapped evidence.
+The reported validation sample had 82 evaluable questions out of 100.
 
-- `chunks.jsonl` — text chunks prepared for embedding and retrieval.
-- `questions.jsonl` — questions and associated metadata.
-- `evidence_chunk_map.jsonl` — mappings between evidence and chunks.
-- `preprocessing_report.json` — preprocessing statistics and validation information.
+For end-to-end QA, run all four methods on both complete splits:
 
-## 4. Load Processed Data
-
-Use `load_processed_data.py` and its `load_processed_split()` function to load a processed dataset split. This avoids manually reading the JSONL files.
-
-```python
-from load_processed_data import load_processed_split
-
-# Load a processed split
-data = load_processed_split("train", dataset="hotpot")
-# Or use QASPER:
-# data = load_processed_split("train", dataset="qasper")
-
-chunks = data["chunks"]
-questions = data["questions"]
-evidence_chunk_map = data["evidence_chunk_map"]
-
-# Text to embed and index in a vector database
-texts = [chunk["text"] for chunk in chunks]
-
-# IDs and metadata alongside the text
-chunk_ids = [chunk["chunk_id"] for chunk in chunks]
+```bash
+for split in validation test; do
+  for method in bm25 dense hybrid reranked; do
+    python run_qasper_full.py --split "$split" --method "$method" \
+      --model gemma4:e4b --embedding-model embeddinggemma:300m \
+      --dense-backend pgvector --vector-search exact --reranker-device cpu \
+      --top-k 5 --candidate-k 20 --max-tokens 512 --standardize-answers \
+      --output-dir results/qasper/qa
+  done
+done
 ```
 
-Use `"train"`, `"validation"`, or `"test"` as the split name when that split has been generated for the selected dataset.
+These runs use temperature 0, full chunks, and standardized `Yes`, `No`, and
+`Unanswerable` instructions. Validation contains 1,005 questions and test
+contains 1,451. Predictions and raw responses are saved per question; rerun an
+identical command to resume an interrupted run. Use a fresh output directory
+when settings or input data change. The recorded test split was also examined
+at the milestone and is not an unseen test set.
 
-Refer to the comments and documentation at the top of `load_processed_data.py` for details about the loader's arguments and returned data.
+## Score evidence
 
-## 5. Test Retrieval
+Each QA `summary.json` contains Answer F1 and the original exact-text Evidence
+F1. After all four methods for a split finish, compute the paragraph-level
+Evidence F1 used in our final tables:
 
-To test retrieval on preprocessed dataset questions:
-
-```sh
-python data_preprocessing/prepare_qasper.py
-python run_retrieval.py --dataset qasper --split validation --method bm25 --limit 5
-
-python data_preprocessing/prepare_hotpotqa.py
-python run_retrieval.py --dataset hotpot --split validation --method all --limit 20
+```bash
+for split in validation test; do
+  python -m scripts.qasper_rescore_evidence --split "$split" \
+    --input-root "results/qasper/qa/$split" \
+    --processed-dir data_preprocessing/data/processed \
+    --raw "data_preprocessing/data/raw/qasper/qasper-$split-v0.3.json" \
+    --output-dir "results/qasper/${split}_paragraph_evidence"
+done
 ```
 
-The runner loads saved chunks through `load_processed_split()` and joins evidence
-by question ID. QASPER searches within each question's paper; HotpotQA searches
-all chunks in the selected split. QASPER annotations are combined into one set
-of relevant chunk IDs per question. Questions without mapped evidence run but
-are excluded from metric averages. Use `--limit 0` for all questions.
-The default data root is `data_preprocessing/data/processed/`; override it with
-`--processed-dir`. Full results and Recall/Precision/MRR at k are saved under
-`artifacts/dataset_retrieval/<dataset>/<split>/`, replacing the previous run.
-BM25 runs locally. Dense/hybrid require Ollama and `qwen3-embedding:8b`
-(`ollama pull qwen3-embedding:8b`). HotpotQA queries are restricted to IDs present
-in the processed split, so quick runs stay aligned with the indexed corpus. For full
-evaluation, preprocess the full split with `python data_preprocessing/prepare_hotpotqa.py`
-before running `run_e2equery.py`.
+If using an older validation file named `qasper-dev-v0.3.json`, pass that path
+instead. The scorer projects selected chunks to fully visible source
+paragraphs and compares them with each reference; partial paragraphs and
+unmatched annotations remain in the evaluation. It reports all-question
+scores and a common subset excluding questions with unparseable evidence
+selections. The originally reported validation Answer F1 also used
+`scripts/qasper_recover_answers.py` to recover answers from valid JSON that an
+older parser had discarded; current runs use the updated parser directly.
 
-### PostgreSQL / pgvector backend
+## HotpotQA experiments
 
-The default dense backend remains NumPy. Use `--dense-backend pgvector` to
-search persistent PostgreSQL vectors for dense and hybrid retrieval. BM25
-continues to use the shared chunks locally. Preprocessing is unchanged.
+HotpotQA uses retrieved source sentences and maps selected evidence IDs back to
+original article titles and sentence indices. Multi-hop runs accumulate evidence
+across retrieval hops. Prepare the split, then run an experiment with the same
+Ollama setup described above:
 
-Install the updated dependencies with `python -m pip install -r requirements.txt`.
-For a local database, install/start Docker Desktop and run these commands in
-Git Bash from the repository root (choose your own URL-safe password):
-
-```sh
-export VECTOR_DB_PASSWORD='choose-a-password'
-docker compose -f compose.vector-db.yml up -d --wait
-export VECTOR_DATABASE_URL="postgresql://cs6400:${VECTOR_DB_PASSWORD}@localhost:5433/cs6400"
+```bash
+python data_preprocessing/prepare_hotpotqa.py --splits validation
+python run_e2equery.py --dataset hotpot --split validation --method hybrid \
+  --limit 100 --hops 2 --rerank
 ```
 
-PowerShell uses `$env:VECTOR_DB_PASSWORD = 'choose-a-password'` and
-`$env:VECTOR_DATABASE_URL = "postgresql://cs6400:$($env:VECTOR_DB_PASSWORD)@localhost:5433/cs6400"`
-instead of `export`. The Docker volume retains database contents across restarts.
-Stop it with `docker compose -f compose.vector-db.yml down`; restarting it reuses
-the volume. An existing PostgreSQL server with pgvector installed also works:
-set `VECTOR_DATABASE_URL` to that server. Import requires permission to enable
-the extension and create tables/indexes in the active schema.
+For the method, reranking, and hop combinations, use
+`bash scripts/run_experiment_hotpot.sh`; set `LIMIT`, `METHODS`, or
+`HOPS_VALUES` to adjust the run. Predictions and per-attempt latencies are
+saved under `predictions/hotpot/`. To evaluate the combinations, ensure the
+HotpotQA gold file is at `data/hotpot/validation.json`, then run
+`bash scripts/evaluate_hotpot.sh`. The script uses `--eval_subset` and writes
+`predictions/hotpot/evaluation.csv` by default. HotpotQA evaluation filters
+questions to those represented in the processed split; preprocess the full
+split when a full evaluation is required.
 
-Import each dataset/split once from its existing embedding cache:
+## Reproducibility and tests
 
-```sh
-python -m retrieval.index_vectors --dataset qasper --split validation --cache-dir artifacts/dataset_retrieval/embeddings --hnsw
+Run manifests record input and code hashes plus model and retrieval settings.
+Exact scores may vary with model versions and hardware; compare manifests and
+model digests when reproducing reported results. Results are generated locally
+and are not included in Git. The reported validation run used the team's
+`qasper-dev-v0.3.json` and corresponding processed `dev` files; reproducing its
+exact inputs requires those files and their original manifests. A fresh
+download uses the `validation` filename and must be checked for equivalence.
+The PACE instructions in
+[`scripts/QASPER_PACE.md`](scripts/QASPER_PACE.md) describe a separate setup;
+its batch script does not enable the standardized-answer prompt by default.
+
+```bash
+python -m unittest discover -s tests
 ```
 
-The importer reuses `DenseRetriever`'s cache checks and row alignment, including
-supported legacy caches. It does not generate embeddings. It stores the full
-chunk metadata and vectors using a transactional COPY import. Repeating an
-identical import reuses the collection; adding `--hnsw` builds its cosine index.
-Model, dataset/split, chunk text, IDs and provenance identify each collection;
-changed inputs create a separate collection, preserving prior experiments.
-Vector checksums reject an incompatible reimport into an existing collection.
-
-Run the same retrieval experiment against the database:
-
-```sh
-python run_retrieval.py --dataset qasper --split validation --method all --limit 100 --seed 42 --dense-backend pgvector --output-dir results/pgvector_exact
-```
-
-Query runs do not load the `.npy` corpus or re-embed chunks. They validate the
-collection identity, embed each question with the selected Ollama embedding
-model, and search PostgreSQL. Results retain the same chunk metadata, ranks,
-and cosine-similarity scores used by the NumPy pipeline. The original cache
-files are needed for import, not subsequent database searches. `--require-cache`
-applies only to the NumPy backend; pgvector always requires a matching import.
-The connection URL is read from the environment and is not saved in manifests.
-
-Exact cosine search is the default for comparable baseline measurements.
-`--vector-search hnsw --vector-ef-search 100` enables approximate global search
-when the collection has an HNSW index. Approximate search can change retrieval
-quality and may return fewer than k results; measure quality as well as latency.
-Paper-restricted QASPER queries always use exact filtered search, even in HNSW
-mode, to avoid losing results through ANN post-filtering. HNSW therefore mainly
-benefits global searches such as HotpotQA; a database is not guaranteed to be
-faster than NumPy for small corpora or paper-restricted searches.
-
-Full QASPER answer/evidence scoring supports the same backend:
-
-```sh
-python run_qasper_full.py --split validation --method hybrid --standardize-answers --dense-backend pgvector --output-dir results/qasper_pgvector
-```
-
-`run_e2equery.py` also accepts the backend options for its retrieval-based QASPER
-path. Its existing HotpotQA QA path uses supplied context; use `run_retrieval.py`
-to compare database retrieval on HotpotQA. For PACE, provide a reachable database
-URL and export `DENSE_BACKEND=pgvector` to `scripts/run_retrieval_experiment.sbatch`.
-The Compose setup above is for local Docker; it is not a PACE service launcher.
-
-Offline tests: `python -m unittest retrieval.test_vector_db`.
-To also test live COPY import, cosine parity, document filters, HNSW, and
-idempotency, set `TEST_VECTOR_DATABASE_URL` to a disposable test database and
-rerun that command. Integration tests create and remove an isolated test schema.
-
-## 6. Process the Evaluation Dataset
-
-Prepare the dataset used by the evaluation pipeline:
-
-```sh
-python query/process_dataset_for_eval.py
-```
-
-## 7. Run Experiments
-
-Dataset prompt templates live in `query/prompts.py`. The QASPER helper in
-`query/pipeline.py` retrieves evidence and passes it to the prompt builder.
-Both `run_e2equery.py` and `run_qasper_full.py` use these shared modules;
-`query/llm_utils.py` sends the resulting prompts to Ollama.
-
-QASPER prompts include the full text of each retrieved chunk by default. To
-reproduce the earlier 250-character excerpts, pass `--evidence-max-len 250` to
-the Python runner. Full chunks increase prompt size; ensure the Ollama context
-window is large enough and check server logs for truncation. Runs with changed
-prompts need a fresh output directory so their predictions aren't mixed with
-earlier results.
-
-Use `--standardize-answers` to request exact `Unanswerable`, `Yes`, and `No`
-wording in the QASPER prompt. Full-run manifests track the shared query modules;
-older manifests with the previous runner-based fingerprint require a fresh
-output directory even when prompt text is unchanged. Keep previous results
-for comparison.
-
-Run the experiment script, e.g.
-
-```sh
-python run_e2equery.py --dataset qasper --split train --limit 100
-```
-`--limit` is a sample count. Positive values randomly select that many examples
-(or the full split if it is smaller), reproducibly using seed 42. Omit `--limit`
-or use `--limit 0` to run the full split.
-Run all experiment, e.g.
-
-```sh
-bash scripts/run_experiment.sh
-```
-
-## 8. Evaluate Results
-
-Run the evaluation scripts for QASPER and HotpotQA:
-
-```sh
-python query/evaluate_qasper_all.py 
-bash scripts/evaluate_hotspot.sh
-```
-
-Evaluate Subset 
-```sh
-python query/evaluate_qasper.py \
-      --gold data/qasper/{split}.json \
-      --predictions predictions/qasper/{split}_{method}.jsonl \
-      --eval_subset
-
-python query/evaluate_hotpot.py \
-            --gold_file data/hotpot/${split}.json \
-            --prediction_file predictions/hotpot/${split}_${method}.jsonl  \
-            --eval_subset
-```
-Arguments:
-
---eval_subset: Evaluate only samples with existing predictions (both answer and supporting-fact predictions). Otherwise, missing predictions are counted as zero scores.
-
-Check the scripts for their expected input paths and output formats before running evaluation.
-
-## Related Links
-
-- **QASPER**
-  - [GitHub — QASPER LED baseline evaluator](https://github.com/allenai/qasper-led-baseline/blob/main/scripts/evaluator.py)
-- **HotpotQA**
-  - [Official website](https://hotpotqa.github.io/)
-  - [GitHub repository](https://github.com/hotpotqa/hotpot)
+The live pgvector test is skipped unless `TEST_VECTOR_DATABASE_URL` is set.
