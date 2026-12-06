@@ -1,5 +1,48 @@
 # CS6400-Project
 
+## Architecture
+
+```mermaid
+flowchart TD
+    subgraph Prep[Offline preprocessing]
+        QRaw[QASPER source data] --> QPrep[QASPER loader, section parser, chunker]
+        HRaw[HotpotQA source data] --> HPrep[HotpotQA loader, context parser, chunker]
+        QPrep --> Art[(Processed split artifacts\nchunks, questions, evidence map)]
+        HPrep --> Art
+    end
+
+    Art --> Load[Processed data loader]
+    Load --> Corpus[Chunk corpus]
+    Load --> Questions[Questions and evidence mappings]
+
+    subgraph Retrieve[Retrieval]
+        Corpus --> BM25[BM25 sparse index]
+        Corpus --> Embed[Ollama embedding model]
+        Embed --> Index[Optional vector indexer]
+        Index --> VDB[(PostgreSQL + pgvector\npersistent chunk vectors and metadata)]
+        Embed --> Dense[Dense retriever\nNumPy cache or optional pgvector backend]
+        VDB -->|Optional ranked results: chunks, scores, metadata| Dense
+        BM25 --> Fusion[Hybrid rank fusion]
+        Dense --> Fusion
+        BM25 --> Search[Retrieval pipeline]
+        Dense --> Search
+        Fusion --> Search
+        Search --> Rerank[Optional cross encoder reranker]
+    end
+
+    Questions --> Runner[Experiment runner]
+    Runner --> Search
+    Search -->|Top evidence chunks| Prompt[Dataset prompt builder]
+    Rerank -->|Optional reranked evidence| Prompt
+    Prompt --> LLM[Ollama chat model]
+    LLM --> Parse[Prediction parser]
+    Parse --> Pred[(Prediction files)]
+    Questions -->|Gold evidence| RetEval[Retrieval metrics]
+    Search -->|Retrieved chunks when reranking is off| RetEval
+    Rerank -->|Reranked chunks when enabled| RetEval
+    Pred --> AnsEval[Answer and supporting fact evaluators]
+```
+
 ## 1. Installation
 
 Create and activate the Conda environment, then install the project dependencies.

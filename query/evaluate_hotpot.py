@@ -5,6 +5,8 @@ import re
 import string
 from collections import Counter
 import argparse
+import csv
+import math
 
 def normalize_answer(s):
 
@@ -128,12 +130,12 @@ def eval(gold_file, prediction_file, eval_subset=False):
     N = len(gold)
     if N == 0:
         print("No matching samples found.")
-        return
+        return None
 
     for k in metrics:
         metrics[k] /= N
 
-    print(metrics)
+    return metrics, N, {str(dp['_id']) for dp in gold}
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
@@ -144,7 +146,57 @@ if __name__ == '__main__':
         action='store_true',
         help='Evaluate only samples with both answer and supporting-fact predictions'
     )
+    parser.add_argument('--output_csv', type=str, help='Append the evaluation result to this CSV file')
+    parser.add_argument('--split', default='', help='Dataset split label for the CSV row')
+    parser.add_argument('--method', default='', help='Retrieval method label for the CSV row')
+    parser.add_argument('--rerank', default='', help='Reranking setting for the CSV row')
+    parser.add_argument('--hops', default='', help='Hop count label for the CSV row')
+    parser.add_argument(
+        '--latency_file',
+        help='JSONL latency log produced alongside the prediction file'
+    )
 
     args = parser.parse_args()
 
-    eval(args.gold_file, args.prediction_file, args.eval_subset)
+    result = eval(args.gold_file, args.prediction_file, args.eval_subset)
+    if result is not None:
+        metrics, sample_count, evaluated_ids = result
+        if args.output_csv:
+            latencies = []
+            if args.latency_file:
+                with open(args.latency_file, encoding='utf-8') as latency_file:
+                    for line in latency_file:
+                        if not line.strip():
+                            continue
+                        attempt = json.loads(line)
+                        if (
+                            attempt.get('status') == 'success'
+                            and str(attempt.get('id')) in evaluated_ids
+                        ):
+                            latencies.append(float(attempt['latency_seconds']))
+
+            latency_mean = sum(latencies) / len(latencies) if latencies else ''
+            latency_std = (
+                math.sqrt(sum((value - latency_mean) ** 2 for value in latencies) / len(latencies))
+                if latencies else ''
+            )
+            fields = [
+                'split', 'method', 'rerank', 'hops', 'samples',
+                'e2e_latency_mean_seconds', 'e2e_latency_std_seconds', *metrics.keys()
+            ]
+            with open(args.output_csv, 'a', newline='') as csv_file:
+                writer = csv.DictWriter(csv_file, fieldnames=fields)
+                if csv_file.tell() == 0:
+                    writer.writeheader()
+                writer.writerow({
+                    'split': args.split,
+                    'method': args.method,
+                    'rerank': args.rerank,
+                    'hops': args.hops,
+                    'samples': sample_count,
+                    'e2e_latency_mean_seconds': latency_mean,
+                    'e2e_latency_std_seconds': latency_std,
+                    **metrics,
+                })
+        else:
+            print(metrics)
