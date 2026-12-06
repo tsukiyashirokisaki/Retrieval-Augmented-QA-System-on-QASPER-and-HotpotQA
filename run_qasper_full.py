@@ -13,20 +13,24 @@ from query.evaluate_qasper import evaluate, get_answers_and_evidence
 from query.llm_utils import chat, get_qasper_prediction
 from retrieval.dense import DenseRetriever
 from retrieval.pipeline import RetrievalPipeline
-from retrieval.vector_db import add_vector_arguments, vector_options
 from query.pipeline import get_qasper_prompts
 from run_retrieval import prepare_inputs
+from retrieval.reranker import add_reranker_arguments, reranker_options
+from retrieval.vector_db import add_vector_arguments, vector_options
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", required=True, choices=["train", "validation", "test"])
-    parser.add_argument("--method", required=True, choices=["bm25", "dense", "hybrid"])
+    parser.add_argument("--method", required=True, choices=["bm25", "dense", "hybrid", "reranked"])
+    add_reranker_arguments(parser)
+    add_vector_arguments(parser)
     parser.add_argument("--model", default="gemma4:e4b")
     parser.add_argument("--embedding-model", default="embeddinggemma:300m")
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--candidate-k", type=int, default=20)
-    parser.add_argument("--evidence-max-len", type=int, default=250)
+    parser.add_argument("--evidence-max-len", type=int, default=None,
+                        help="Optional character limit per evidence chunk; default: full chunk")
     parser.add_argument("--max-tokens", type=int, default=512)
     parser.add_argument("--standardize-answers", action="store_true",
                         help="Use the revised exact Unanswerable/Yes/No prompt")
@@ -34,13 +38,13 @@ def main():
     parser.add_argument("--raw-dir", type=Path, default=Path("data_preprocessing/data/raw/qasper"))
     parser.add_argument("--embedding-cache-dir", type=Path, default=Path("artifacts/dataset_retrieval/embeddings"))
     parser.add_argument("--output-dir", type=Path)
-    add_vector_arguments(parser)
     args = parser.parse_args()
     if not 1 <= args.vector_ef_search <= 1000:
         parser.error("vector-ef-search must be between 1 and 1000")
     if args.output_dir is None:
         args.output_dir = Path("results/qasper_full_standardized" if args.standardize_answers else "results/qasper_full")
-    if min(args.top_k, args.candidate_k, args.evidence_max_len, args.max_tokens) < 1:
+    if min(args.top_k, args.candidate_k, args.max_tokens) < 1 or (
+            args.evidence_max_len is not None and args.evidence_max_len < 1):
         parser.error("Retrieval and generation limits must be positive")
     split = args.split
     if split == "validation" and not (args.processed_dir / "qasper" / split).is_dir():
@@ -75,17 +79,21 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     manifest = {"split": args.split, "method": args.method, "model": args.model,
                 "embedding_model": args.embedding_model, "top_k": args.top_k,
+                **vector_options(args), "reranker": reranker_options(args),
                 "candidate_k": args.candidate_k, "evidence_max_len": args.evidence_max_len,
                 "max_tokens": args.max_tokens, "temperature": 0.0, "full_split_questions": len(gold),
                 "raw_sha256": hashlib.sha256(raw_path.read_bytes()).hexdigest(),
-                "chunks_sha256": hashlib.sha256(json.dumps([(c["chunk_id"], c["text"]) for c in chunks], ensure_ascii=False).encode()).hexdigest(),
+                "chunks_sha256": hashlib.sha256(json.dumps(chunks, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest(),
                 "prompt": ("team evidence-index prompt v2: exact abstention and boolean wording"
-                           if args.standardize_answers else "team title+abstract+truncated evidence-index prompt v1"),
+                           if args.standardize_answers else "team title+abstract+evidence-index prompt v1")
+                          + ("; full chunks" if args.evidence_max_len is None
+                             else f"; max {args.evidence_max_len} characters per chunk"),
                 "prompt_code_sha256": hashlib.sha256(b"\n".join(
                     (Path(__file__).resolve().parent / "query" / name).read_bytes()
-                    for name in ("prompts.py", "pipeline.py"))).hexdigest()}
-    if args.dense_backend != "numpy":
-        manifest.update(vector_options(args))
+                    for name in ("prompts.py", "pipeline.py", "llm_utils.py"))).hexdigest(),
+                "retrieval_code_sha256": hashlib.sha256(b"\n".join(
+                    (Path(__file__).resolve().parent / "retrieval" / name).read_bytes()
+                    for name in ("pipeline.py", "dense.py", "bm25.py", "fusion.py", "reranker.py", "vector_db.py"))).hexdigest()}
     manifest_path = folder / "manifest.json"
     if manifest_path.exists() and json.loads(manifest_path.read_text(encoding="utf-8")) != manifest:
         parser.error("Existing results use different settings/inputs; choose a fresh --output-dir")
@@ -113,7 +121,8 @@ def main():
         return
     pipeline = RetrievalPipeline(chunks, embedding_model=args.embedding_model,
                                  cache_dir=str(args.embedding_cache_dir),
-                                 cache_namespace=f"qasper/{args.split}", **vector_options(args))
+                                 cache_namespace=f"qasper/{args.split}",
+                                 **vector_options(args), **reranker_options(args))
     print(f"{args.split}/{args.method}: resuming {len(predictions)}/{len(gold)} questions | model={args.model}", flush=True)
     save_summary()
     with prediction_path.open("a", encoding="utf-8") as output, responses_path.open("a", encoding="utf-8") as responses:

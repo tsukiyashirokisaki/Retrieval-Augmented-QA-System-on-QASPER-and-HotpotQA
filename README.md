@@ -242,6 +242,13 @@ Dataset prompt templates live in `query/prompts.py`. The QASPER helper in
 Both `run_e2equery.py` and `run_qasper_full.py` use these shared modules;
 `query/llm_utils.py` sends the resulting prompts to Ollama.
 
+QASPER prompts include the full text of each retrieved chunk by default. To
+reproduce the earlier 250-character excerpts, pass `--evidence-max-len 250` to
+the Python runner. Full chunks increase prompt size; ensure the Ollama context
+window is large enough and check server logs for truncation. Runs with changed
+prompts need a fresh output directory so their predictions aren't mixed with
+earlier results.
+
 Use `--standardize-answers` to request exact `Unanswerable`, `Yes`, and `No`
 wording in the QASPER prompt. Full-run manifests track the shared query modules;
 older manifests with the previous runner-based fingerprint require a fresh

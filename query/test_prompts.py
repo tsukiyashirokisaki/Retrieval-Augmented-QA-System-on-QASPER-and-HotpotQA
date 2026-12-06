@@ -13,6 +13,20 @@ from query.prompts import get_hotpot_prompt, get_qasper_prompt
 
 
 class PromptTests(unittest.TestCase):
+    def test_qasper_full_chunk_is_default_and_limit_is_optional(self):
+        data = {"id": "paper", "title": "Title", "abstract": "Abstract",
+                "qas": {"question": ["Where is the evidence?"]}}
+        passage = "A" * 300 + " evidence at the end"
+        pipeline = Mock()
+        pipeline.search.return_value = [{"text": passage}]
+        args = SimpleNamespace(top_k=5, candidate_k=20, method="hybrid")
+        prompts, evidence = get_qasper_prompts(args, data, pipeline)
+        self.assertIn("0. " + passage, prompts[0])
+        self.assertEqual(evidence, [[passage]])
+        limited = get_qasper_prompt(data, "Q", [passage], evidence_max_len=250)
+        self.assertIn("0. " + "A" * 250, limited)
+        self.assertNotIn("evidence at the end", limited)
+
     def test_qasper_retrieval_alignment_and_prompt_modes(self):
         data = {"id": "paper", "title": "Title", "abstract": "Abstract",
                 "qas": {"question": ["Is this supported?", "What is supported?"]}}
