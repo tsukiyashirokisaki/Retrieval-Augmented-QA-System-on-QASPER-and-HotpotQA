@@ -27,6 +27,15 @@ def answer_scores(scores):
     return {"Answer F1": scores["Answer F1"], "Answer F1 by type": scores["Answer F1 by type"]}
 
 
+def full_split_scores_match(current, saved, question_count):
+    """Compare scores from evaluators before and after the question-count field."""
+    current, saved = dict(current), dict(saved)
+    for scores in (current, saved):
+        if scores.pop("Evaluated questions", question_count) != question_count:
+            return False
+    return current == saved
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-root", type=Path, required=True)
@@ -49,7 +58,7 @@ def main():
             raise ValueError(f"Gold, prediction, and response question IDs differ: {folder}")
         original = {qid: {"answer": row["predicted_answer"], "evidence": row["predicted_evidence"]}
                     for qid, row in rows.items()}
-        if evaluate(gold, original) != summary["scores"]:
+        if not full_split_scores_match(evaluate(gold, original), summary["scores"], len(gold)):
             raise ValueError(f"Saved scores do not match current evaluator: {folder}")
         corrected = {qid: dict(row) for qid, row in original.items()}
         recovered, unresolved = [], []

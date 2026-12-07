@@ -49,22 +49,27 @@ class PromptTests(unittest.TestCase):
     def test_hotpot_original_sentence_coordinates(self):
         data = {"question": "Q", "context": {"title": ["A", "B"],
                 "sentences": [["First.", "Second."], ["Other."]]}}
-        prompt = get_hotpot_prompt(data)
-        self.assertIn("Article: A\n[0] First.\n[1] Second.", prompt)
-        self.assertIn("Article: B\n[0] Other.", prompt)
+        pipeline = Mock()
+        pipeline.search.return_value = [{"title": "A", "text": "Second."},
+                                        {"title": "B", "text": "Other."}]
+        args = SimpleNamespace(top_k=5, method="hybrid", candidate_k=20)
+        prompt, evidence = get_hotpot_prompt(data, pipeline, args, return_evidence_map=True)
+        self.assertEqual(evidence, [("A", 1, "Second."), ("B", 0, "Other.")])
+        self.assertIn("[Evidence 0] Article: A | Original sentence index: 1", prompt)
+        self.assertIn("[Evidence 1] Article: B | Original sentence index: 0", prompt)
 
     def test_runner_uses_selected_model_and_evidence_length(self):
         from run_e2equery import query_qasper, query_hotpot
         args = SimpleNamespace(split="validation", model="selected-model", top_k=5,
                                candidate_k=20, method="bm25", evidence_max_len=6,
-                               standardize_answers=True)
+                               standardize_answers=True, limit=None, hops=1)
         data = {"id": "paper", "title": "Title", "abstract": "Abstract",
                 "qas": {"question_id": ["q"], "question": ["Q?"]}}
         pipeline = Mock()
         pipeline.search.return_value = [{"text": "A long passage"}]
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "predictions.jsonl"
-            with patch("run_e2equery.load_dataset", return_value=[data]), patch(
+            with patch("run_e2equery.load_limited_dataset", return_value=[data]), patch(
                 "run_e2equery.chat", return_value='{"predicted_answer":"Yes","predicted_evidence":[0]}'
             ) as chat, contextlib.redirect_stderr(io.StringIO()):
                 query_qasper(args, pipeline, str(output))
@@ -73,11 +78,42 @@ class PromptTests(unittest.TestCase):
             row = json.loads(output.read_text())
             self.assertEqual(row["predicted_evidence"], ["A long passage"])
             hotpot = {"id": "h", "question": "Q?", "context": {"title": ["A"], "sentences": [["Text."]]}}
-            with patch("run_e2equery.load_dataset", return_value=[hotpot]), patch(
-                "run_e2equery.chat", return_value='{"answer":"Yes","supporting_facts":[["A",0]]}'
+            pipeline.search.return_value = [{"title": "A", "text": "Text."}]
+            hotpot_output = Path(tmp) / "hotpot.json"
+            with patch("run_e2equery.load_processed_split", return_value={"questions": [{"question_id": "h"}]}), patch(
+                "run_e2equery.load_limited_dataset", return_value=[hotpot]), patch(
+                "run_e2equery.chat", return_value='{"answer":"Yes","evidence_ids":[0]}'
             ) as chat:
-                query_hotpot(args, pipeline, str(Path(tmp) / "hotpot.json"))
-            self.assertEqual(chat.call_args.kwargs["model"], "selected-model")
+                query_hotpot(args, pipeline, str(hotpot_output))
+            self.assertEqual(chat.call_args.args[1], "selected-model")
+            prediction = json.loads(hotpot_output.read_text())
+            self.assertEqual(prediction["answer"]["h"], "Yes")
+            self.assertEqual(prediction["sp"]["h"], [["A", 0]])
+
+    def test_hotpot_followup_preserves_earlier_evidence(self):
+        data = {"question": "Original?", "context": {"title": ["A", "B"],
+                "sentences": [["First."], ["Second."]]}}
+        pipeline = Mock()
+        pipeline.search.side_effect = [[{"title": "A", "text": "First."}],
+                                       [{"title": "B", "text": "Second."}]]
+        args = SimpleNamespace(top_k=5, method="hybrid", candidate_k=20)
+        _, first = get_hotpot_prompt(data, pipeline, args, return_evidence_map=True)
+        prompt, second = get_hotpot_prompt(data, pipeline, args, return_evidence_map=True,
+                                           retrieval_query="Followup?", prior_evidence=first)
+        self.assertEqual(second, [("A", 0, "First."), ("B", 0, "Second.")])
+        self.assertIn("First.", prompt)
+        self.assertIn("Second.", prompt)
+        self.assertEqual(pipeline.search.call_args.args[0], "Followup?")
+
+    def test_runner_accepts_hotpot_and_qasper_options_together(self):
+        from run_e2equery import parse_args
+        argv = ["run_e2equery.py", "--dataset", "hotpot", "--split", "validation",
+                "--limit", "100", "--hops", "2", "--rerank", "--evidence-max-len", "250"]
+        with patch("sys.argv", argv):
+            args = parse_args()
+        self.assertEqual((args.limit, args.hops, args.evidence_max_len), (100, 2, 250))
+        self.assertTrue(args.rerank)
+        self.assertEqual(args.reranker_model, "cross-encoder/ms-marco-MiniLM-L6-v2")
 
 
 if __name__ == "__main__":
