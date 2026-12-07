@@ -1,3 +1,5 @@
+param([string]$Python = "python")
+
 foreach ($m in "bm25", "dense", "hybrid") {
     foreach ($rerank in $true, $false) {
         foreach ($h in 1, 2) {
@@ -13,7 +15,7 @@ foreach ($m in "bm25", "dense", "hybrid") {
                 --limit 1000 `
                 --hops $h `
                 @rerankArgs `
-                --output-dir "artifacts\retrieval_${m}_rerank${rerankLabel}_hops${h}_1k" `
+                --output-dir "artifacts\hotpot_validation_retrieval\retrieval_${m}_rerank${rerankLabel}_hops${h}_1k" `
                 --embedding-cache-dir artifacts\dataset_retrieval\embeddings
 
             if ($LASTEXITCODE -ne 0) {
