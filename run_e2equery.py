@@ -221,7 +221,8 @@ def parse_args():
     parser.add_argument("--method", type=str, default="bm25",
                         choices=["dense", "bm25", "hybrid"])
     parser.add_argument("--candidate-k", type=int, default=20)
-    parser.add_argument("--evidence-max-len", type=int, default=250)
+    parser.add_argument("--evidence-max-len", type=int, default=None,
+                        help="Optional character limit per QASPER evidence chunk; default: full chunk")
     parser.add_argument("--standardize-answers", action="store_true",
                         help="Use exact Unanswerable/Yes/No output wording for QASPER")
 
@@ -230,7 +231,7 @@ def parse_args():
     parser.add_argument("--rerank", action="store_true",
                         help="Rerank retrieved candidates with a cross-encoder")
     parser.add_argument("--reranker-model", type=str,
-                        default="cross-encoder/ms-marco-MiniLM-L-6-v2")
+                        default="cross-encoder/ms-marco-MiniLM-L6-v2")
     parser.add_argument("--limit", type=int, default=None,
                         help="Number of samples to run; 0 or omitted means all")
 
@@ -238,6 +239,8 @@ def parse_args():
     args = parser.parse_args()
     if args.limit is not None and args.limit < 0:
         parser.error("--limit cannot be negative")
+    if args.evidence_max_len is not None and args.evidence_max_len < 1:
+        parser.error("--evidence-max-len must be positive when supplied")
     return args
 
 

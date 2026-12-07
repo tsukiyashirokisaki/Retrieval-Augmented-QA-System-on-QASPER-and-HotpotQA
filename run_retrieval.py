@@ -1,6 +1,7 @@
-"""Run retrieval and evidence metrics on preprocessed QASPER/HotpotQA data."""
+﻿"""Run retrieval and evidence metrics on preprocessed QASPER/HotpotQA data."""
 import argparse
 from collections import defaultdict
+import hashlib
 import json
 import random
 from statistics import mean
@@ -11,6 +12,7 @@ from time import perf_counter
 from data_preprocessing.load_processed_data import PROCESSED_DIR, load_processed_split
 from evaluation.retrieval_metrics import precision_at_k, recall_at_k, reciprocal_rank
 from retrieval.pipeline import RetrievalPipeline
+from retrieval.reranker import add_reranker_arguments, reranker_options
 from retrieval.vector_db import add_vector_arguments, vector_options
 
 
@@ -33,7 +35,9 @@ def main():
     parser.add_argument("--dataset", choices=["qasper", "hotpot"], default="qasper")
     parser.add_argument("--split", choices=["train", "validation", "test"], default="validation")
     parser.add_argument("--processed-dir", type=Path, default=PROCESSED_DIR)
-    parser.add_argument("--method", choices=["bm25", "dense", "hybrid", "all"], default="bm25")
+    parser.add_argument("--method", choices=["bm25", "dense", "hybrid", "reranked", "all"], default="bm25")
+    add_reranker_arguments(parser)
+    add_vector_arguments(parser)
     parser.add_argument("--limit", type=int, default=5, help="Questions to run; 0 means all")
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--candidate-k", type=int, default=20)
@@ -43,7 +47,6 @@ def main():
     parser.add_argument("--seed", type=int, default=42, help="Seed for sampling the shared question subset")
     parser.add_argument("--warmup", type=int, default=1, help="Unscored searches per method before timing")
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/dataset_retrieval"))
-    add_vector_arguments(parser)
     args = parser.parse_args()
     if not 1 <= args.vector_ef_search <= 1000:
         parser.error("vector-ef-search must be between 1 and 1000")
@@ -71,8 +74,7 @@ def main():
     cache_dir = args.embedding_cache_dir or args.output_dir / "embeddings"
     namespace = f"{args.dataset}/{args.split}"
     methods = ["bm25", "dense", "hybrid"] if args.method == "all" else [args.method]
-    if args.dense_backend == "numpy" and args.require_cache and any(m in methods for m in ("dense", "hybrid")):
-        import hashlib
+    if args.require_cache and args.dense_backend == "numpy" and any(m in methods for m in ("dense", "hybrid", "reranked")):
         from retrieval.dense import DenseRetriever
         signature = DenseRetriever.cache_signature(args.embedding_model, namespace)
         legacy = hashlib.sha256(json.dumps([args.embedding_model,
@@ -81,7 +83,8 @@ def main():
             parser.error(f"No matching embedding cache in {cache_dir}; stopped without rebuilding embeddings")
     start = perf_counter()
     pipeline = RetrievalPipeline(chunks, embedding_model=args.embedding_model,
-                                 cache_dir=str(cache_dir), cache_namespace=namespace, **vector_options(args))
+                                 cache_dir=str(cache_dir), cache_namespace=namespace,
+                                 **vector_options(args), **reranker_options(args))
     bm25_setup = perf_counter() - start
     print(f"Loaded {len(chunks)} chunks; running {len(questions)} questions.")
     print("QASPER searches the question's paper; HotpotQA searches the entire split corpus.")
@@ -90,14 +93,23 @@ def main():
                "questions": len(questions), "corpus_chunks": len(chunks), "seed": args.seed,
                "question_ids": [q["question_id"] for q in questions],
                "embedding_model": args.embedding_model, "embedding_cache_dir": str(cache_dir),
+               **vector_options(args), "reranker": reranker_options(args),
+               "chunks_sha256": hashlib.sha256(json.dumps(chunks, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest(),
+               "questions_sha256": hashlib.sha256(json.dumps(questions, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest(),
+               "retrieval_code_sha256": hashlib.sha256(b"\n".join(
+                   (Path(__file__).resolve().parent / "retrieval" / name).read_bytes()
+                   for name in ("pipeline.py", "dense.py", "bm25.py", "fusion.py", "reranker.py", "vector_db.py"))).hexdigest(),
                "warmup": args.warmup, "bm25_index_setup_seconds": bm25_setup,
                "notes": "Retrieval only. MRR is truncated at k. Questions without mapped evidence are excluded from quality averages. Query latency excludes corpus index setup and warmups.",
                "methods": {}}
-    summary.update(vector_options(args))
-    if any(m in methods for m in ("dense", "hybrid")):
+    if any(m in methods for m in ("dense", "hybrid", "reranked")):
         start = perf_counter()
         pipeline._get_dense()
         summary["dense_index_setup_seconds"] = perf_counter() - start
+    if "reranked" in methods:
+        start = perf_counter()
+        pipeline._get_reranker()
+        summary["reranker_setup_seconds"] = perf_counter() - start
     (output_dir / "manifest.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     with (output_dir / "results.jsonl").open("w", encoding="utf-8") as output:
         for method in methods:
@@ -138,9 +150,9 @@ def main():
                 "metrics": {key: sum(s[key] for s in scores) / len(scores)
                             for key in scores[0]} if scores else None}
     (output_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    pipeline.close()
     print("\n" + json.dumps(summary, indent=2))
     print(f"Saved results to {output_dir.resolve()}")
-    pipeline.close()
 
 
 if __name__ == "__main__":

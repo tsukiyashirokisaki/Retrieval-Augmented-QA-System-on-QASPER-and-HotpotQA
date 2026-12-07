@@ -44,10 +44,10 @@ SPLITS=(train train train validation validation validation test test test)
 METHODS=(bm25 dense hybrid bm25 dense hybrid bm25 dense hybrid)
 MODEL=${MODEL:-gemma4:e4b}
 EXTRA_ARGS=()
-DEFAULT_OUTPUT=results/qasper_full_gemma4
+DEFAULT_OUTPUT=results/qasper_full_gemma4_full_chunks
 if [ "${STANDARDIZE_ANSWERS:-0}" = 1 ]; then
     EXTRA_ARGS+=(--standardize-answers)
-    DEFAULT_OUTPUT=results/qasper_full_gemma4_standardized
+    DEFAULT_OUTPUT=results/qasper_full_gemma4_standardized_full_chunks
 fi
 "$OLLAMA_BIN" pull "$MODEL"
 "$OLLAMA_BIN" pull embeddinggemma:300m
@@ -55,4 +55,4 @@ python run_qasper_full.py --split "${SPLITS[$SLURM_ARRAY_TASK_ID]}" \
     --method "${METHODS[$SLURM_ARRAY_TASK_ID]}" --model "$MODEL" \
     --embedding-cache-dir "${CACHE_DIR:-$HOME/scratch/cs6400-embedding-cache}" \
     --output-dir "${OUTPUT_DIR:-$DEFAULT_OUTPUT}" \
-    --max-tokens 512 --evidence-max-len 250 "${EXTRA_ARGS[@]}"
+    --max-tokens 512 "${EXTRA_ARGS[@]}"
