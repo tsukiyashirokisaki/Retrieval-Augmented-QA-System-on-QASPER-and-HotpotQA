@@ -37,6 +37,8 @@
 
 ### Section 3.2 HotpotQA
 - `run_experiment_hotpot.sh`: run the QA experiment for Hotpot.
+- `queue_run1.ps1`: script to generate Table 2 results
+- `csv_convert_hotpot_retrieval.py`: script to generate the csv evidence connected to the results in Table 2
 
 ### Section 3.3 Evaluation Metrics
 - `query/evaluate_qasper.py::evaluate()` scores QASPER answers and evidence. `query/evaluate_hotpot.py::eval()` scores HotpotQA answers and supporting facts. `query/evaluate_qasper_all.py` aggregates QASPER split evaluations. These evaluation codes are mainly adopted from the original repo.
@@ -59,8 +61,6 @@ and `qasper_local_test_paragraph_evidence/`. Experiment settings, commands and
 reproducibility limitations are in the QASPER experiment guide in `main`'s README.
 
 ### Section 4.2 HotpotQA Results
-- `queue_run1.ps1`: script to generate Table 2 results
-- `csv_convert_hotpot_retrieval.py`: script to generate the csv evidence connected to the results in Table 2
 - `scripts/evaluate_hotpot.sh`: scripts to generate Table 5 results
 - `predictions/hotpot/evaluation.csv`: metrics used in Table 5
 
