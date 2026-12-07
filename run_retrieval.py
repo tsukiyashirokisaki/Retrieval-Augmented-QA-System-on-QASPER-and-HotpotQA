@@ -11,6 +11,7 @@ from time import perf_counter
 from data_preprocessing.load_processed_data import PROCESSED_DIR, load_processed_split
 from evaluation.retrieval_metrics import precision_at_k, recall_at_k, reciprocal_rank
 from retrieval.pipeline import RetrievalPipeline
+from query.llm_utils import chat
 
 
 def prepare_inputs(data):
@@ -22,6 +23,28 @@ def prepare_inputs(data):
     questions = [{**q, "relevant_chunk_ids": sorted(gold[q["question_id"]])}
                  for q in data["questions"]]
     return chunks, questions
+
+
+def multihop_search(pipeline, q, args, method, document_id):
+    def search(query):
+        return pipeline.search(query, top_k=args.top_k, method=method,
+                               document_id=document_id, candidate_k=args.candidate_k)
+    hits = search(q["question"])
+    query = q["question"]
+    for _ in range(args.hops - 1):
+        passages = "\n".join(f"- {h['text']}" for h in hits)
+        prompt = f"Question: {query}\n\nPassages:\n{passages}"
+        instruction = ("\n\nThe question above needs multiple reasoning steps. Based on the passages, "
+                       "write ONE short search query (entity names or key phrases) that would find "
+                       "the information still missing to answer it. If nothing is missing, reply NONE. "
+                       "Output only the query.")
+        resp = chat(prompt + instruction, args.model).strip()
+        followup = resp.splitlines()[0].strip() if resp else ""
+        if not followup or followup.upper().startswith("NONE"):
+            break
+        query = f"{query} {followup}"
+        hits = search(query)
+    return hits
 
 
 def main():
@@ -45,6 +68,8 @@ def main():
     parser.add_argument("--resume", action="store_true", help="Continue from an existing results.jsonl instead of overwriting it")
     parser.add_argument("--rerank", action="store_true",help="Rerank candidates with a cross-encoder")
     parser.add_argument("--reranker-model", default="cross-encoder/ms-marco-MiniLM-L-6-v2")
+    parser.add_argument("--hops", type=int, default=1, help="Retrieval hops (1 = single pass)")
+    parser.add_argument("--model", default="gemma4:e4b", help="LLM for follow-up queries")
     
     args = parser.parse_args()
     if args.top_k < 1 or args.candidate_k < 1 or args.limit < 0:
@@ -121,16 +146,14 @@ def main():
             latencies = [r["latency_seconds"] for r in rows]
             q = questions[0]
             for _ in range(args.warmup):
-                pipeline.search(q["question"], top_k=args.top_k, method=method,
-                    document_id=q.get("doc_id") if args.dataset == "qasper" else None,
-                    candidate_k=args.candidate_k)
+                multihop_search(pipeline, q, args, method,
+                    q.get("doc_id") if args.dataset == "qasper" else None)
             for q in questions:
                 if q["question_id"] in done_ids:
                     continue
                 start = perf_counter()
-                hits = pipeline.search(q["question"], top_k=args.top_k, method=method,
-                    document_id=q.get("doc_id") if args.dataset == "qasper" else None,
-                    candidate_k=args.candidate_k)
+                hits = multihop_search(pipeline, q, args, method,
+                       q.get("doc_id") if args.dataset == "qasper" else None)
                 elapsed = perf_counter() - start
                 latencies.append(elapsed)
                 gold = q["relevant_chunk_ids"]
