@@ -25,22 +25,40 @@ def chat(
 def get_qasper_prediction(question_id, response, full_evidence):
     try:
         result = json.loads(response)
-        prediction = {
-            "question_id": question_id,
-            "predicted_answer": result["predicted_answer"],
-            "predicted_evidence": [full_evidence[i] for i in result["predicted_evidence"]],
-        }
-    except Exception as e:
+        if not isinstance(result, dict):
+            raise ValueError("response must be a JSON object")
+    except (json.JSONDecodeError, TypeError, ValueError) as e:
         print(f"Failed to parse prediction for {question_id}: {e}")
-        print(f"Response: {response!r}")
-
-        prediction = {
+        return {
             "question_id": question_id,
             "predicted_answer": "",
             "predicted_evidence": [],
+            "evidence_parse_error": True,
         }
 
-    return prediction
+    answer = result.get("predicted_answer", "")
+    if not isinstance(answer, str):
+        answer = ""
+
+    indices = result.get("predicted_evidence")
+    evidence = []
+    evidence_error = not isinstance(indices, list)
+    if isinstance(indices, list):
+        for index in indices:
+            if isinstance(index, str) and index.isascii() and index.isdecimal():
+                index = int(index)
+            if type(index) is not int or not 0 <= index < len(full_evidence):
+                evidence_error = True
+                continue
+            evidence.append(full_evidence[index])
+    if evidence_error:
+        print(f"Invalid evidence selection for {question_id}; preserved any valid answer and indices")
+    return {
+        "question_id": question_id,
+        "predicted_answer": answer,
+        "predicted_evidence": evidence,
+        "evidence_parse_error": evidence_error,
+    }
 
 def get_hotpot_prediction(question_id, response, evidence_map=None):
     try:

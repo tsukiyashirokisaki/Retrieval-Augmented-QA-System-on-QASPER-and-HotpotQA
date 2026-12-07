@@ -1,6 +1,7 @@
 from retrieval.bm25 import BM25Retriever
 from retrieval.dense import DenseRetriever
 from retrieval.fusion import reciprocal_rank_fusion
+from retrieval.reranker import Reranker, DEFAULT_MODEL
 
 
 class RetrievalPipeline:
@@ -9,9 +10,9 @@ class RetrievalPipeline:
                  cache_dir: str | None = "artifacts/retrieval",
                  embed_fn=None, cache_namespace: str = "default",
                  rerank: bool = False,
-                 reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2",
-                 dense_backend: str = "numpy", vector_search: str = "exact",
-                 vector_ef_search: int = 100):
+                 reranker_model: str = DEFAULT_MODEL, reranker_device=None,
+                 dense_backend: str = "numpy",
+                 vector_search: str = "exact", vector_ef_search: int = 100):
         if dense_backend not in ("numpy", "pgvector"):
             raise ValueError("dense_backend must be numpy or pgvector")
         if len({c["chunk_id"] for c in chunks}) != len(chunks):
@@ -26,9 +27,10 @@ class RetrievalPipeline:
         self.rerank = rerank
         self.reranker_model = reranker_model
         self.reranker = None
-        self._by_id = {c["chunk_id"]: c for c in chunks}
+        self.reranker_device = reranker_device
         self.dense_backend = dense_backend
         self.vector_search, self.vector_ef_search = vector_search, vector_ef_search
+        self._by_id = {c["chunk_id"]: c for c in chunks}
 
     def _get_dense(self) -> DenseRetriever:
         if self.dense is None:
@@ -47,8 +49,7 @@ class RetrievalPipeline:
 
     def _get_reranker(self):
         if self.reranker is None:
-            from retrieval.reranker import Reranker
-            self.reranker = Reranker(self.reranker_model)
+            self.reranker = Reranker(self.reranker_model, self.reranker_device)
         return self.reranker
 
     def close(self):
@@ -72,6 +73,8 @@ class RetrievalPipeline:
                document_id: str | None = None, candidate_k: int = 20,
                rerank: bool | None = None) -> list[dict]:
         
+        if method == "reranked":
+            method, rerank = "hybrid", True
         rerank = self.rerank if rerank is None else rerank
         if not rerank:
             return self._retrieve(query, top_k, method, document_id, candidate_k)
@@ -80,5 +83,4 @@ class RetrievalPipeline:
         candidates = self._retrieve(query, max(top_k, candidate_k), method, document_id, candidate_k)
         
         texts = [c.get("text") or self._by_id[c["chunk_id"]]["text"] for c in candidates]
-        
         return self._get_reranker().rerank(query, candidates, texts, top_k)
