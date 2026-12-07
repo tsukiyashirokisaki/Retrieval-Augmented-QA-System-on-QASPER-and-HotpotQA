@@ -29,16 +29,30 @@
   `scripts/qasper_rescore_evidence.py` implement the paragraph-projected
   evidence scoring used in the report. `scripts/qasper_recover_answers.py`
   recovers valid answers lost by the earlier parser.
-- **Contributions and reused code:** The team wrote or modified the project
-  pipeline, retrieval, experiment, and paragraph-projection code. The QASPER
-  dataset, pretrained embedding, generation and reranking models, and their
-  libraries were reused. `query/evaluate_qasper.py` adapts the
-  [QASPER baseline evaluator](https://github.com/allenai/qasper-led-baseline/blob/main/scripts/evaluator.py).
 
-### Section 3.2 HotpotQA
-- `run_experiment_hotpot.sh`: run the QA experiment for Hotpot.
-- `queue_run1.ps1`: script to generate Table 2 results
-- `csv_convert_hotpot_retrieval.py`: script to generate the csv evidence connected to the results in Table 2
+## Contributions and reused code
+| Component | Written or modified by the team | Reused / adapted from |
+|---|---|---|
+| Preprocessing, chunking, evidence-to-chunk mapping (`data_preprocessing/`) | Written by the team | Dataset files from QASPER / HotpotQA |
+| `retrieval/bm25.py` | Wrapper, indexing, interface | `TODO BM25 library name` |
+| `retrieval/dense.py`, `build_embeddings.py`, `fusion.py`, `pipeline.py` | Written by the team | Ollama + `embeddinggemma:300m` |
+| `retrieval/vector_db.py`, `index_vectors.py` | Written by the team | PostgreSQL, pgvector |
+| `retrieval/reranker.py` | Wrapper, candidate handling | `cross-encoder/ms-marco-MiniLM-L6-v2` |
+| Prompting, parsing, multi-hop logic (`query/pipeline.py`, `prompts.py`, `llm_utils.py`) | Written by the team | Gemma 4:E4B via Ollama |
+| `run_retrieval.py`, `run_e2equery.py`, `run_qasper_full.py`, experiment scripts | Written by the team | None |
+| Paragraph-projected evidence scoring (`evaluation/qasper_evidence.py`, `scripts/qasper_rescore_evidence.py`) | Written by the team | None |
+| `query/evaluate_qasper.py` | Modified | [QASPER baseline evaluator](https://github.com/allenai/qasper-led-baseline/blob/main/scripts/evaluator.py) |
+| `query/evaluate_hotpot.py` | Modified | [Official HotpotQA evaluation script](https://github.com/hotpotqa/hotpot) |
+
+**AI-assisted code:** per the report's disclosure, OpenAI Codex and ChatGPT were
+used to generate and debug code, including the HotpotQA experiment code. The
+team reviewed all generated code against the project requirements.
+
+**Section 3.2 HotpotQA**
+- `run_experiment_hotpot.sh`: runs the HotpotQA QA experiment (all method / rerank / hop configurations) on the 100-question validation sample.
+- `queue_run1.ps1`: queues the retrieval runs that generate the Table 2 configurations (12 = 3 methods x rerank on/off x 1 or 2 hops).
+- `csv_convert_hotpot_retrieval.py`: converts raw retrieval outputs into the CSV of Table 2 (`/results`).
+- Hardware: HotpotQA QA ran on a GTX 1660 Ti / Core i7-9750H machine and QASPER on an RTX 4050 / Ryzen 7 7435HS machine, so latencies are not comparable across benchmarks.
 
 ### Section 3.3 Evaluation Metrics
 - `query/evaluate_qasper.py::evaluate()` scores QASPER answers and evidence. `query/evaluate_hotpot.py::eval()` scores HotpotQA answers and supporting facts. `query/evaluate_qasper_all.py` aggregates QASPER split evaluations. These evaluation codes are mainly adopted from the original repo.
