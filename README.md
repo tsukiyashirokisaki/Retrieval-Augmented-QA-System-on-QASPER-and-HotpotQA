@@ -17,13 +17,86 @@
 - `retrieval/reranker.py::Reranker` implements optional cross-encoder reranking.
 
 ### Section 3.1 QASPER
-- `run_qasper_full.py::main()` is the resumable full-split QASPER evaluation runner.
+
+The paths below describe the QASPER code in `main` after PR #23. This
+documentation branch also contains the report CSVs under `predictions/qasper/`.
+
+**Code and contributions.** The team implemented or modified the project code
+below; the pretrained models, libraries, and adapted evaluator are reused as
+identified separately.
+
+- Data preparation: `data_preprocessing/load_qasper.py::load_qasper()` loads
+  QASPER v0.3; `section_parser.py::parse_sections()` parses paper sections;
+  `chunking.py::build_chunks()` constructs text chunks and retains source
+  metadata; and `qasper_annotations.py::parse_questions()` and `map_evidence()`
+  process answers and map evidence to chunks. `prepare_qasper.py::prepare_split()`
+  writes the processed split files, which `load_processed_data.py::load_processed_split()`
+  reads. All these paths are under `data_preprocessing/`.
+- Retrieval: `retrieval/bm25.py::BM25Retriever` implements lexical BM25;
+  `retrieval/dense.py::DenseRetriever` embeds and searches chunks;
+  `retrieval/fusion.py::reciprocal_rank_fusion()` combines sparse and dense
+  rankings; and `retrieval/pipeline.py::RetrievalPipeline.search()` selects a
+  method, supports restricting retrieval to a paper, and optionally reranks
+  candidates. The QASPER caller passes the question's paper ID.
+  `retrieval/reranker.py::Reranker` wraps a pretrained
+  cross-encoder. `retrieval/index_vectors.py` and `retrieval/vector_db.py`
+  import embeddings and perform optional PostgreSQL/pgvector search.
+- Answer generation: `query/pipeline.py::get_qasper_prompts()` retrieves evidence;
+  `query/prompts.py::get_qasper_prompt()` builds the prompt; and
+  `query/llm_utils.py::chat()` and `get_qasper_prediction()` call Ollama and
+  parse the answer and selected evidence. `run_qasper_full.py::main()` runs and
+  checkpoints one split and method. These preparation, retrieval, and generation
+  components correspond to the QASPER flow in the report's Figure 1.
+- Evaluation: `evaluation/retrieval_metrics.py` implements Recall@k,
+  Precision@k, and reciprocal rank. `evaluation/qasper_evidence.py::ParagraphCorpus`
+  and `scripts/qasper_rescore_evidence.py` project selected chunks to source
+  paragraphs and compute the Evidence F1 used in the report. The team also
+  wrote `scripts/qasper_recover_answers.py` to recover valid answers discarded
+  by the earlier parser without rerunning the model.
+
+The project reuses the QASPER dataset, the pretrained `embeddinggemma:300m`,
+`gemma4:e4b`, and `cross-encoder/ms-marco-MiniLM-L6-v2` models, the
+Sentence Transformers and Ollama libraries, and PostgreSQL/pgvector. The
+answer evaluator in `query/evaluate_qasper.py` is adapted from the
+[QASPER LED baseline evaluator](https://github.com/allenai/qasper-led-baseline/blob/main/scripts/evaluator.py),
+which in turn uses SQuAD-style answer normalization and token F1. The team did
+not train these pretrained models.
 
 ### Section 3.2 HotpotQA
 - `run_experiment_hotpot.sh`: run the QA experiment for Hotpot.
 
 ### Section 3.3 Evaluation Metrics
 - `query/evaluate_qasper.py::evaluate()` scores QASPER answers and evidence. `query/evaluate_hotpot.py::eval()` scores HotpotQA answers and supporting facts. `query/evaluate_qasper_all.py` aggregates QASPER split evaluations. These evaluation codes are mainly adopted from the original repo.
+
+### Section 4.1 QASPER Results
+
+| Report evidence | Experiment and result files |
+|---|---|
+| **Table 3: retrieval** | `run_retrieval.py` runs BM25, dense, hybrid, and hybrid + reranker. The reported run used 100 validation questions sampled with seed 42, top-k 5 and candidate-k 20; quality metrics use the 82 questions with mapped evidence, while latency uses all 100. Exact pgvector search and the CPU reranker were used. The reported table is [`predictions/qasper/qasper_retrieval.csv`](predictions/qasper/qasper_retrieval.csv). |
+| **Table 4: end-to-end QA** | `run_qasper_full.py` runs each of the four methods on all 1,005 validation and 1,451 test questions. The reported settings used full evidence chunks, `--standardize-answers`, temperature 0, a 16,384-token Ollama context, and a 512-token generation limit. The reported table is [`predictions/qasper/qasper_end_to_end.csv`](predictions/qasper/qasper_end_to_end.csv). |
+
+For Table 4, validation Answer F1 was recomputed with
+`scripts/qasper_recover_answers.py` using saved responses. Both splits' Evidence
+F1 was recomputed with `scripts/qasper_rescore_evidence.py`; it is paragraph
+projection, rather than the original exact-text score in the QA `summary.json`.
+The original local audits are `results/qasper_local_standardized_answer_recovery/audit.json`,
+`results/qasper_local_paragraph_evidence/summary.json`, and
+`results/qasper_local_test_paragraph_evidence/summary.json`. Retrieval run
+summaries and per-question outputs are under
+`results/qasper_local_100_after_prompt_change/`, and QA manifests, predictions,
+responses, and summaries are under `results/qasper_local_standardized_full/qa/`.
+These `results/` files are local artifacts and are Git-ignored; the two CSVs above
+are the committed report tables, not the underlying per-question records.
+
+The full commands and prerequisites for rerunning QASPER are in the QASPER
+experiment guide in `main`'s README. `scripts/qasper_tables.py` makes a
+validation Markdown table from run summaries, but its original Evidence F1 and
+unrecovered answer scores are not the final rescored Table 4. The recorded
+validation run used the team's `qasper-dev-v0.3.json` and corresponding
+processed `dev` files; exact reproduction requires those inputs and the original
+experiment code. The reported results also used the earlier QASPER reranker
+implementation; `main` uses the subsequently restored reranker, so fresh
+results can differ. The test split was previously examined at the milestone.
 
 ### Section 4.2 HotpotQA Results
 - `scripts/evaluate_hotpot.sh`: scripts to generate Table 5 results
