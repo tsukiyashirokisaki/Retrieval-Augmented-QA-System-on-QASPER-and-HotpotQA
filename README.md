@@ -1,6 +1,10 @@
 # CS6400 Project: Code and Evidence Guide
 
 ## Report-to-code map
+
+### Section 2.1 System Architecture (Figure 1)
+- The Mermaid diagram under **Architecture** below is the source for Figure 1. The figure in the paper was rendered with Google Gemini (see the report's AI disclosure). Component names in the diagram map to the files listed in 2.2 and 2.3.
+
 ### Section 2.2 Proposed Approach
 - `data_preprocessing/prepare_qasper.py::prepare_split()` and `data_preprocessing/prepare_hotpotqa.py::prepare_split()` create dataset-specific section records, questions, and chunk/evidence mappings.
 - `data_preprocessing/chunking.py::build_chunks()` splits source sections into retrieval units; `data_preprocessing/section_parser.py` parses paper sections; `data_preprocessing/qasper_annotations.py` and `hotpotqa_annotations.py` map gold evidence to chunks.
