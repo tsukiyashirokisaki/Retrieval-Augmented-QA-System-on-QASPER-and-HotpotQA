@@ -7,7 +7,10 @@
 
 ### Section 2.2 Proposed Approach
 - `data_preprocessing/prepare_qasper.py::prepare_split()` and `data_preprocessing/prepare_hotpotqa.py::prepare_split()` create dataset-specific section records, questions, and chunk/evidence mappings.
-- `data_preprocessing/chunking.py::build_chunks()` splits source sections into retrieval units; `data_preprocessing/section_parser.py` parses paper sections; `data_preprocessing/qasper_annotations.py` and `hotpotqa_annotations.py` map gold evidence to chunks.
+- `data_preprocessing/chunking.py::build_chunks()` splits source sections into retrieval units. Chunking is dataset-specific:
+  - **QASPER:** paragraph-aware. Paragraphs are packed up to a 256-token target (384 max, counted with the all-MiniLM-L6-v2 tokenizer); longer paragraphs are split into overlapping windows (48-token overlap). Each chunk keeps its parent paragraph index.
+  - **HotpotQA:** one source sentence per chunk, so chunk IDs align with the (title, sentence index) supporting-fact annotations.
+  `data_preprocessing/section_parser.py` parses paper sections; `data_preprocessing/qasper_annotations.py` and `hotpotqa_annotations.py` map gold evidence to chunks.
 - `data_preprocessing/load_processed_data.py::load_processed_split()` reads prepared split artifacts. Preprocessing outputs are generated under `data_preprocessing/data/processed/` and are not committed here.
 - `retrieval/bm25.py::BM25Retriever` implements sparse BM25 retrieval.
 - `retrieval/dense.py::DenseRetriever` embeds queries and chunks through Ollama and supports a local NumPy embedding cache; `retrieval/build_embeddings.py` builds that cache.
@@ -38,7 +41,7 @@
 | Component | Written or modified by the team | Reused / adapted from |
 |---|---|---|
 | Preprocessing, chunking, evidence-to-chunk mapping (`data_preprocessing/`) | Written by the team | Dataset files from QASPER / HotpotQA |
-| `retrieval/bm25.py` | Wrapper, indexing, interface | `TODO BM25 library name` |
+| `retrieval/bm25.py` | Written by the team | None (Okapi BM25 implemented from scratch following Robertson and Zaragoza, 2009) |
 | `retrieval/dense.py`, `build_embeddings.py`, `fusion.py`, `pipeline.py` | Written by the team | Ollama + `embeddinggemma:300m` |
 | `retrieval/vector_db.py`, `index_vectors.py` | Written by the team | PostgreSQL, pgvector |
 | `retrieval/reranker.py` | Wrapper, candidate handling | `cross-encoder/ms-marco-MiniLM-L6-v2` |
@@ -227,8 +230,8 @@ are excluded from metric averages. Use `--limit 0` for all questions.
 The default data root is `data_preprocessing/data/processed/`; override it with
 `--processed-dir`. Full results and Recall/Precision/MRR at k are saved under
 `artifacts/dataset_retrieval/<dataset>/<split>/`, replacing the previous run.
-BM25 runs locally. Dense/hybrid require Ollama and `qwen3-embedding:8b`
-(`ollama pull qwen3-embedding:8b`). HotpotQA queries are restricted to IDs present
+BM25 runs locally. Dense/hybrid require Ollama and `embeddinggemma:300m`
+(`ollama pull embeddinggemma:300m`). HotpotQA queries are restricted to IDs present
 in the processed split, so quick runs stay aligned with the indexed corpus. For full
 evaluation, preprocess the full split with `python data_preprocessing/prepare_hotpotqa.py`
 before running `run_e2equery.py`.
@@ -352,7 +355,7 @@ Run the evaluation scripts for QASPER and HotpotQA:
 
 ```sh
 python query/evaluate_qasper_all.py 
-bash scripts/evaluate_hotspot.sh
+bash scripts/evaluate_hotpot.sh
 ```
 
 Evaluate Subset 
