@@ -6,6 +6,7 @@ from query.llm_utils import chat, get_qasper_prediction, get_hotpot_prediction
 from query.pipeline import get_qasper_prompts
 from query.prompts import get_hotpot_prompt
 from retrieval.pipeline import RetrievalPipeline
+from retrieval.vector_db import add_vector_arguments, vector_options
 from run_retrieval import prepare_inputs
 from tqdm import tqdm
 import os
@@ -233,6 +234,7 @@ def parse_args():
     parser.add_argument("--limit", type=int, default=None,
                         help="Number of samples to run; 0 or omitted means all")
 
+    add_vector_arguments(parser)
     args = parser.parse_args()
     if args.limit is not None and args.limit < 0:
         parser.error("--limit cannot be negative")
@@ -254,7 +256,8 @@ def main():
         cache_dir=str(output_dir / "embeddings"),
         cache_namespace=f"{args.dataset}/{args.split}",
         rerank=args.rerank,
-        reranker_model=args.reranker_model
+        reranker_model=args.reranker_model,
+        **vector_options(args)
     )
 
     os.makedirs(f"predictions/{args.dataset}", exist_ok=True)
@@ -266,6 +269,7 @@ def main():
         pipeline,
         f"predictions/{args.dataset}/{args.split}_{args.method}{suffix}.jsonl"
     )
+    pipeline.close()
 
 
 if __name__ == "__main__":
