@@ -1,46 +1,56 @@
-"""Offline reranking tests: no model downloads or Ollama required."""
-import unittest
+"""Offline tests for the main-branch reranker and retrieval integration."""
 import contextlib
 import io
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
+import unittest
 from unittest.mock import Mock, patch
 
 from retrieval.pipeline import RetrievalPipeline
-from retrieval.reranker import CrossEncoderReranker
+from retrieval.reranker import DEFAULT_MODEL, Reranker
+
+
+def fake_reranker(scores):
+    reranker = object.__new__(Reranker)
+    reranker.model = Mock()
+    reranker.model.predict.side_effect = scores if callable(scores) else None
+    if not callable(scores):
+        reranker.model.predict.return_value = scores
+    return reranker
 
 
 class RerankerTests(unittest.TestCase):
-    def test_scoring_preserves_sources_and_does_not_mutate_candidates(self):
+    def test_main_reranker_orders_original_candidates_without_changing_metadata(self):
         hits = [{"chunk_id": str(i), "text": f"passage {i}", "score": 1 / (i + 1),
                  "rank": i + 1, "doc_id": "paper"} for i in range(3)]
-        scorer = Mock(return_value=[0.1, 0.9, 0.9])
-        ranked = CrossEncoderReranker(score_fn=scorer).rerank("question", hits, 2)
+        reranker = fake_reranker([0.1, 0.9, 0.9])
+        ranked = reranker.rerank("question", hits, [h["text"] for h in hits], 2)
         self.assertEqual([h["chunk_id"] for h in ranked], ["1", "2"])
-        self.assertEqual([h["rank"] for h in ranked], [1, 2])
-        self.assertEqual(ranked[0]["retrieval_rank"], 2)
-        self.assertEqual(ranked[0]["doc_id"], "paper")
-        self.assertEqual(hits[1]["score"], 0.5)
-        scorer.assert_called_once_with([("question", h["text"]) for h in hits])
+        self.assertIs(ranked[0], hits[1])
+        self.assertEqual(ranked[0]["rank"], 2)
+        self.assertNotIn("retrieval_score", ranked[0])
+        reranker.model.predict.assert_called_once_with([("question", h["text"]) for h in hits])
 
-    def test_empty_and_invalid_scores(self):
-        scorer = Mock(return_value=[float("nan")])
-        reranker = CrossEncoderReranker(score_fn=scorer)
-        self.assertEqual(reranker.rerank("q", []), [])
-        scorer.assert_not_called()
-        with self.assertRaises(ValueError):
-            reranker.rerank("q", [{"text": "p", "score": 1, "rank": 1}])
-        scorer.return_value = []
-        with self.assertRaises(ValueError):
-            reranker.rerank("q", [{"text": "p", "score": 1, "rank": 1}])
+    def test_empty_candidates_do_not_call_model(self):
+        reranker = fake_reranker([])
+        self.assertEqual(reranker.rerank("q", [], [], 5), [])
+        reranker.model.predict.assert_not_called()
 
-    def test_hybrid_candidates_are_filtered_and_scored_before_top_k(self):
+    def test_constructor_uses_corrected_model_name_and_main_context_length(self):
+        cross_encoder = Mock()
+        with patch.dict("sys.modules", {"sentence_transformers": SimpleNamespace(CrossEncoder=cross_encoder)}):
+            Reranker(device="cpu")
+        cross_encoder.assert_called_once_with(DEFAULT_MODEL, device="cpu", max_length=512)
+
+    def test_hybrid_candidates_are_scored_before_top_k(self):
         chunks = [{"chunk_id": str(i), "text": f"passage {i}",
                    "document_id": "paper", "doc_id": "paper"} for i in range(4)]
         hits = [{**c, "score": 1.0, "rank": i + 1} for i, c in enumerate(chunks)]
-        scorer = Mock(return_value=[0, 0, 0, 10])
-        pipeline = RetrievalPipeline(chunks, rerank_fn=scorer)
+        reranker = fake_reranker([0, 0, 0, 10])
+        pipeline = RetrievalPipeline(chunks)
+        pipeline.reranker = reranker
         pipeline.bm25 = Mock()
         pipeline.bm25.search.return_value = hits
         dense = Mock()
@@ -51,18 +61,15 @@ class RerankerTests(unittest.TestCase):
         self.assertEqual(ranked[0]["chunk_id"], "3")
         pipeline.bm25.search.assert_called_once_with("q", 4, "paper")
         dense.search.assert_called_once_with("q", 4, "paper")
-        scorer.assert_called_once()
-        scorer.reset_mock()
-        pipeline.search("q", method="bm25")
-        scorer.assert_not_called()
+        reranker.model.predict.assert_called_once()
 
-    def test_predict_batches_and_lazy_load(self):
-        reranker = CrossEncoderReranker(batch_size=2)
-        reranker.model = Mock()
-        reranker.model.predict.return_value = [3]
-        reranker.rerank("q", [{"text": "p", "score": 1, "rank": 1}])
-        reranker.model.predict.assert_called_once_with(
-            [("q", "p")], batch_size=2, show_progress_bar=False)
+    def test_pipeline_falls_back_to_stored_chunk_text(self):
+        pipeline = RetrievalPipeline([{"chunk_id": "a", "text": "source text"}])
+        pipeline.reranker = fake_reranker([1])
+        candidate = {"chunk_id": "a", "score": 1, "rank": 1}
+        with patch.object(pipeline, "_retrieve", return_value=[candidate]):
+            self.assertEqual(pipeline.search("q", rerank=True), [candidate])
+        pipeline.reranker.model.predict.assert_called_once_with([("q", "source text")])
 
     def test_evaluation_runner_records_reranked_quality_and_settings(self):
         import run_retrieval
@@ -71,10 +78,12 @@ class RerankerTests(unittest.TestCase):
         data = {"chunks": chunks,
                 "questions": [{"question_id": "q", "question": "alpha", "doc_id": "paper"}],
                 "evidence": [{"question_id": "q", "matched_chunk_ids": ["b"]}]}
+
         def make_pipeline(*args, **kwargs):
-            return RetrievalPipeline(*args, **kwargs,
-                                     embed_fn=lambda texts: [[1, 0] for _ in texts],
-                                     rerank_fn=lambda pairs: [int(text == "beta") for _, text in pairs])
+            pipeline = RetrievalPipeline(*args, **kwargs, embed_fn=lambda texts: [[1, 0] for _ in texts])
+            pipeline.reranker = fake_reranker(lambda pairs: [int(text == "beta") for _, text in pairs])
+            return pipeline
+
         with tempfile.TemporaryDirectory() as folder:
             argv = ["run_retrieval.py", "--method", "reranked", "--top-k", "1",
                     "--candidate-k", "2", "--output-dir", folder]
@@ -86,7 +95,7 @@ class RerankerTests(unittest.TestCase):
             self.assertEqual(set(summary["methods"]), {"reranked"})
             self.assertEqual(summary["methods"]["reranked"]["metrics"]["recall@k"], 1)
             self.assertIn("reranker_setup_seconds", summary)
-            self.assertEqual(summary["reranker"]["reranker_batch_size"], 16)
+            self.assertEqual(summary["reranker"]["reranker_model"], DEFAULT_MODEL)
 
 
 if __name__ == "__main__":

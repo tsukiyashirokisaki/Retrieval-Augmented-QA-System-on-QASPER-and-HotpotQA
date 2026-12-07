@@ -1,17 +1,4 @@
-# Retrieval-augmented question answering
-
-This repository evaluates QASPER question answering using BM25, dense retrieval,
-hybrid retrieval with reciprocal-rank fusion, and hybrid retrieval followed by a
-cross-encoder reranker. Each question searches only its own paper. The same
-paragraph-aware chunks are used for all methods, and the model receives the
-full text of the five selected chunks.
-
-The experiments used `embeddinggemma:300m` for embeddings, `gemma4:e4b` for
-answers, and `cross-encoder/ms-marco-MiniLM-L6-v2` for reranking. Dense search
-used exact cosine search in PostgreSQL/pgvector; BM25 runs in memory. Chunks
-target 256 tokens, with a maximum of 384 and 48-token overlap for long
-paragraphs. Reranking uses up to 20 candidates, a 512-token input limit, and
-returns five chunks.
+# CS6400-Project
 
 ## Architecture
 
@@ -56,7 +43,198 @@ flowchart TD
     Pred --> AnsEval[Answer and supporting fact evaluators]
 ```
 
-## Setup
+## 1. Installation
+
+Create and activate the Conda environment, then install the project dependencies.
+
+```sh
+conda create -n db_project python=3.11 -y
+conda activate db_project
+pip install -r requirements.txt
+```
+
+## 2. Start the LLM Server
+
+Start Ollama with the Gemma 4e4b model:
+
+```sh
+ollama run gemma4:e4b 
+```
+
+Keep the model available while running experiments.
+
+## 3. Process Datasets
+
+Run the preprocessing scripts to prepare QASPER and HotpotQA for retrieval-augmented generation (RAG).
+
+```sh
+python data_preprocessing/prepare_qasper.py
+python data_preprocessing/prepare_hotpotqa.py
+```
+
+The preprocessing scripts generate raw and processed data as needed. Processed data is organized by dataset split under `data/processed/`.
+
+Expected directory structure:
+
+```text
+data/
+├── raw/
+└── processed/
+    ├── qasper/
+    │   ├── train/
+    │   ├── validation/
+    │   └── test/
+    └── hotpotqa/
+        ├── train/
+        └── validation/
+```
+
+Each processed split contains the following files:
+
+- `chunks.jsonl` — text chunks prepared for embedding and retrieval.
+- `questions.jsonl` — questions and associated metadata.
+- `evidence_chunk_map.jsonl` — mappings between evidence and chunks.
+- `preprocessing_report.json` — preprocessing statistics and validation information.
+
+## 4. Load Processed Data
+
+Use `load_processed_data.py` and its `load_processed_split()` function to load a processed dataset split. This avoids manually reading the JSONL files.
+
+```python
+from load_processed_data import load_processed_split
+
+# Load a processed split
+data = load_processed_split("train", dataset="hotpot")
+# Or use QASPER:
+# data = load_processed_split("train", dataset="qasper")
+
+chunks = data["chunks"]
+questions = data["questions"]
+evidence_chunk_map = data["evidence_chunk_map"]
+
+# Text to embed and index in a vector database
+texts = [chunk["text"] for chunk in chunks]
+
+# IDs and metadata alongside the text
+chunk_ids = [chunk["chunk_id"] for chunk in chunks]
+```
+
+Use `"train"`, `"validation"`, or `"test"` as the split name when that split has been generated for the selected dataset.
+
+Refer to the comments and documentation at the top of `load_processed_data.py` for details about the loader's arguments and returned data.
+
+## 5. Test Retrieval
+
+To test retrieval on preprocessed dataset questions:
+
+```sh
+python data_preprocessing/prepare_qasper.py
+python run_retrieval.py --dataset qasper --split validation --method bm25 --limit 5
+
+python data_preprocessing/prepare_hotpotqa.py
+python run_retrieval.py --dataset hotpot --split validation --method all --limit 20
+```
+
+The runner loads saved chunks through `load_processed_split()` and joins evidence
+by question ID. QASPER searches within each question's paper; HotpotQA searches
+all chunks in the selected split. QASPER annotations are combined into one set
+of relevant chunk IDs per question. Questions without mapped evidence run but
+are excluded from metric averages. Use `--limit 0` for all questions.
+The default data root is `data_preprocessing/data/processed/`; override it with
+`--processed-dir`. Full results and Recall/Precision/MRR at k are saved under
+`artifacts/dataset_retrieval/<dataset>/<split>/`, replacing the previous run.
+BM25 runs locally. Dense/hybrid require Ollama and `qwen3-embedding:8b`
+(`ollama pull qwen3-embedding:8b`). HotpotQA queries are restricted to IDs present
+in the processed split, so quick runs stay aligned with the indexed corpus. For full
+evaluation, preprocess the full split with `python data_preprocessing/prepare_hotpotqa.py`
+before running `run_e2equery.py`.
+
+## 6. Process the Evaluation Dataset
+
+Prepare the dataset used by the evaluation pipeline:
+
+```sh
+python query/process_dataset_for_eval.py
+```
+
+## 7. Run Experiments
+
+Dataset prompt templates live in `query/prompts.py`. The QASPER helper in
+`query/pipeline.py` retrieves evidence and passes it to the prompt builder.
+Both `run_e2equery.py` and `run_qasper_full.py` use these shared modules;
+`query/llm_utils.py` sends the resulting prompts to Ollama.
+
+Use `--standardize-answers` to request exact `Unanswerable`, `Yes`, and `No`
+wording in the QASPER prompt. Full-run manifests track the shared query modules;
+older manifests with the previous runner-based fingerprint require a fresh
+output directory even when prompt text is unchanged. Keep previous results
+for comparison.
+
+Run the experiment script, e.g.
+
+```sh
+python run_e2equery.py --dataset qasper --split train --limit 100
+```
+`--limit` is a sample count. Positive values randomly select that many examples
+(or the full split if it is smaller), reproducibly using seed 42. Omit `--limit`
+or use `--limit 0` to run the full split.
+Run all experiment, e.g.
+
+```sh
+bash scripts/run_experiment.sh
+```
+
+## 8. Evaluate Results
+
+Run the evaluation scripts for QASPER and HotpotQA:
+
+```sh
+python query/evaluate_qasper_all.py 
+bash scripts/evaluate_hotspot.sh
+```
+
+Evaluate Subset 
+```sh
+python query/evaluate_qasper.py \
+      --gold data/qasper/{split}.json \
+      --predictions predictions/qasper/{split}_{method}.jsonl \
+      --eval_subset
+
+python query/evaluate_hotpot.py \
+            --gold_file data/hotpot/${split}.json \
+            --prediction_file predictions/hotpot/${split}_${method}.jsonl  \
+            --eval_subset
+```
+Arguments:
+
+--eval_subset: Evaluate only samples with existing predictions (both answer and supporting-fact predictions). Otherwise, missing predictions are counted as zero scores.
+
+Check the scripts for their expected input paths and output formats before running evaluation.
+
+## Related Links
+
+- **QASPER**
+  - [GitHub — QASPER LED baseline evaluator](https://github.com/allenai/qasper-led-baseline/blob/main/scripts/evaluator.py)
+- **HotpotQA**
+  - [Official website](https://hotpotqa.github.io/)
+  - [GitHub repository](https://github.com/hotpotqa/hotpot)
+
+## QASPER experiment guide
+
+This repository evaluates QASPER question answering using BM25, dense retrieval,
+hybrid retrieval with reciprocal-rank fusion, and hybrid retrieval followed by a
+cross-encoder reranker. Each question searches only its own paper. The same
+paragraph-aware chunks are used for all methods, and the model receives the
+full text of the five selected chunks.
+
+The experiments used `embeddinggemma:300m` for embeddings, `gemma4:e4b` for
+answers, and `cross-encoder/ms-marco-MiniLM-L6-v2` for reranking. Dense search
+used exact cosine search in PostgreSQL/pgvector; BM25 runs in memory. Chunks
+target 256 tokens, with a maximum of 384 and 48-token overlap for long
+paragraphs. Reranking uses up to 20 candidates, a 512-token input limit, and
+returns five chunks.
+
+### Setup
 
 The commands below use Bash from the repository root. They require Python 3.11,
 [Ollama](https://ollama.com/), Docker with Compose, and enough compute and disk
@@ -91,7 +269,7 @@ healthy. The tokenizer, dataset, and cross-encoder download on first use.
 The Ollama context setting must be present when the server starts; check its
 log for prompt truncation. The reranker commands below use the CPU.
 
-## Prepare QASPER and index embeddings
+### Prepare QASPER and index embeddings
 
 ```bash
 python data_preprocessing/prepare_qasper.py
@@ -115,7 +293,7 @@ rewrites all three raw split files. See
 data, and results are Git-ignored. A matching cache may be reused instead of
 re-embedding. Embedding generation can take time.
 
-## Run the experiments
+### Run the experiments
 
 For retrieval, evaluate the same seeded subset of 100 validation questions
 for all methods:
@@ -157,7 +335,7 @@ identical command to resume an interrupted run. Use a fresh output directory
 when settings or input data change. The recorded test split was also examined
 at the milestone and is not an unseen test set.
 
-## Score evidence
+### Score evidence
 
 Each QA `summary.json` contains Answer F1 and the original exact-text Evidence
 F1. After all four methods for a split finish, compute the paragraph-level
@@ -182,31 +360,10 @@ selections. The originally reported validation Answer F1 also used
 `scripts/qasper_recover_answers.py` to recover answers from valid JSON that an
 older parser had discarded; current runs use the updated parser directly.
 
-## HotpotQA experiments
+### Reproducibility and tests
 
-HotpotQA uses retrieved source sentences and maps selected evidence IDs back to
-original article titles and sentence indices. Multi-hop runs accumulate evidence
-across retrieval hops. Prepare the split, then run an experiment with the same
-Ollama setup described above:
-
-```bash
-python data_preprocessing/prepare_hotpotqa.py --splits validation
-python run_e2equery.py --dataset hotpot --split validation --method hybrid \
-  --limit 100 --hops 2 --rerank
-```
-
-For the method, reranking, and hop combinations, use
-`bash scripts/run_experiment_hotpot.sh`; set `LIMIT`, `METHODS`, or
-`HOPS_VALUES` to adjust the run. Predictions and per-attempt latencies are
-saved under `predictions/hotpot/`. To evaluate the combinations, ensure the
-HotpotQA gold file is at `data/hotpot/validation.json`, then run
-`bash scripts/evaluate_hotpot.sh`. The script uses `--eval_subset` and writes
-`predictions/hotpot/evaluation.csv` by default. HotpotQA evaluation filters
-questions to those represented in the processed split; preprocess the full
-split when a full evaluation is required.
-
-## Reproducibility and tests
-
+The reported QASPER scores used the prior QASPER reranker implementation; the
+current branch uses the restored main-branch reranker, so rerun results may vary.
 Run manifests record input and code hashes plus model and retrieval settings.
 Exact scores may vary with model versions and hardware; compare manifests and
 model digests when reproducing reported results. Results are generated locally

@@ -108,7 +108,7 @@ def main():
         summary["dense_index_setup_seconds"] = perf_counter() - start
     if "reranked" in methods:
         start = perf_counter()
-        pipeline._get_reranker().load()
+        pipeline._get_reranker()
         summary["reranker_setup_seconds"] = perf_counter() - start
     (output_dir / "manifest.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     with (output_dir / "results.jsonl").open("w", encoding="utf-8") as output:

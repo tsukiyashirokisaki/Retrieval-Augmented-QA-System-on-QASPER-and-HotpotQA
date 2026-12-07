@@ -1,7 +1,7 @@
 from retrieval.bm25 import BM25Retriever
 from retrieval.dense import DenseRetriever
 from retrieval.fusion import reciprocal_rank_fusion
-from retrieval.reranker import CrossEncoderReranker, DEFAULT_MODEL
+from retrieval.reranker import Reranker, DEFAULT_MODEL
 
 
 class RetrievalPipeline:
@@ -11,8 +11,7 @@ class RetrievalPipeline:
                  embed_fn=None, cache_namespace: str = "default",
                  rerank: bool = False,
                  reranker_model: str = DEFAULT_MODEL, reranker_device=None,
-                 reranker_batch_size: int = 16, reranker_max_length: int = 512,
-                 rerank_fn=None, dense_backend: str = "numpy",
+                 dense_backend: str = "numpy",
                  vector_search: str = "exact", vector_ef_search: int = 100):
         if dense_backend not in ("numpy", "pgvector"):
             raise ValueError("dense_backend must be numpy or pgvector")
@@ -28,7 +27,7 @@ class RetrievalPipeline:
         self.rerank = rerank
         self.reranker_model = reranker_model
         self.reranker = None
-        self.reranker_options = (reranker_device, reranker_batch_size, reranker_max_length, rerank_fn)
+        self.reranker_device = reranker_device
         self.dense_backend = dense_backend
         self.vector_search, self.vector_ef_search = vector_search, vector_ef_search
         self._by_id = {c["chunk_id"]: c for c in chunks}
@@ -50,8 +49,7 @@ class RetrievalPipeline:
 
     def _get_reranker(self):
         if self.reranker is None:
-            device, batch_size, max_length, score_fn = self.reranker_options
-            self.reranker = CrossEncoderReranker(self.reranker_model, device, batch_size, max_length, score_fn)
+            self.reranker = Reranker(self.reranker_model, self.reranker_device)
         return self.reranker
 
     def close(self):
@@ -84,4 +82,5 @@ class RetrievalPipeline:
         # Retrieve a wider candidate set, rerank it, keep top_k
         candidates = self._retrieve(query, max(top_k, candidate_k), method, document_id, candidate_k)
         
-        return self._get_reranker().rerank(query, candidates, top_k)
+        texts = [c.get("text") or self._by_id[c["chunk_id"]]["text"] for c in candidates]
+        return self._get_reranker().rerank(query, candidates, texts, top_k)
