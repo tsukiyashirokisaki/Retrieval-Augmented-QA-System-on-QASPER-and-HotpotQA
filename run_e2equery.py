@@ -6,11 +6,13 @@ from query.llm_utils import chat, get_qasper_prediction, get_hotpot_prediction
 from query.pipeline import get_qasper_prompts
 from query.prompts import get_hotpot_prompt
 from retrieval.pipeline import RetrievalPipeline
+from retrieval.vector_db import add_vector_arguments, vector_options
 from run_retrieval import prepare_inputs
 from tqdm import tqdm
 import os
 import argparse
 import random
+from time import perf_counter
 
 def load_limited_dataset(path, split, limit, *config, allowed_ids=None):
     """Load a split, optionally restrict it to IDs represented by the corpus."""
@@ -68,6 +70,7 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     
     # Separate checkpoint file: one completed example per line
     checkpoint_path = out_path + ".progress.jsonl"
+    latency_path = out_path + ".latency.jsonl"
 
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
 
@@ -102,8 +105,8 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     print(f"Remaining: {len(dataset) - len(completed_ids)}")
 
     # Append new predictions instead of overwriting the checkpoint.
-    with open(checkpoint_path, "a", encoding="utf-8") as checkpoint:
-
+    with open(checkpoint_path, "a", encoding="utf-8") as checkpoint, \
+            open(latency_path, "a", encoding="utf-8") as latency_log:
         with tqdm(
             dataset,
             total=len(dataset),
@@ -120,19 +123,21 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
                 if example_id in completed_ids:
                     continue
 
+                attempt_start = perf_counter()
+                attempt_status = "success"
                 try:
-                    hop_data = data
+                    evidence_map = []
                     prompt, evidence_map = get_hotpot_prompt(
-                        hop_data, pipeline, args, return_evidence_map=True)
+                        data, pipeline, args, return_evidence_map=True)
 
-                    # Multiple hops: expand the retrieval question with a bridge query
+                    # Retrieve each missing hop separately and accumulate its evidence.
                     for _ in range(args.hops - 1):
                         followup = get_followup_query(prompt, args)
                         if not followup:
                             break
-                        hop_data = {**hop_data, "question": f"{hop_data['question']} {followup}"}
                         prompt, evidence_map = get_hotpot_prompt(
-                            hop_data, pipeline, args, return_evidence_map=True)
+                            data, pipeline, args, return_evidence_map=True,
+                            retrieval_query=followup, prior_evidence=evidence_map)
 
                     response = chat(prompt, args.model)
 
@@ -157,8 +162,17 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
                     completed_ids.add(example_id)
 
                 except Exception as e:
+                    attempt_status = "failed"
                     print(f"\nFailed example {example_id}: {e}")
                     print("It will be retried when the script is restarted.")
+                finally:
+                    elapsed = perf_counter() - attempt_start
+                    latency_log.write(json.dumps({
+                        "id": example_id,
+                        "latency_seconds": elapsed,
+                        "status": attempt_status,
+                    }, ensure_ascii=False) + "\n")
+                    latency_log.flush()
 
                 pbar.set_postfix(
                     completed=len(completed_ids),
@@ -182,6 +196,7 @@ def query_hotpot(args, pipeline, out_path="data/hotpot/predictions.json"):
     print(f"Completed predictions: {len(completed_ids)}")
     print(f"Final predictions saved to: {out_path}")
     print(f"Checkpoint saved to: {checkpoint_path}")
+    print(f"Per-attempt latency log saved to: {latency_path}")
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Run dataset retrieval pipeline.")
@@ -219,6 +234,7 @@ def parse_args():
     parser.add_argument("--limit", type=int, default=None,
                         help="Number of samples to run; 0 or omitted means all")
 
+    add_vector_arguments(parser)
     args = parser.parse_args()
     if args.limit is not None and args.limit < 0:
         parser.error("--limit cannot be negative")
@@ -240,7 +256,8 @@ def main():
         cache_dir=str(output_dir / "embeddings"),
         cache_namespace=f"{args.dataset}/{args.split}",
         rerank=args.rerank,
-        reranker_model=args.reranker_model
+        reranker_model=args.reranker_model,
+        **vector_options(args)
     )
 
     os.makedirs(f"predictions/{args.dataset}", exist_ok=True)
@@ -252,6 +269,7 @@ def main():
         pipeline,
         f"predictions/{args.dataset}/{args.split}_{args.method}{suffix}.jsonl"
     )
+    pipeline.close()
 
 
 if __name__ == "__main__":

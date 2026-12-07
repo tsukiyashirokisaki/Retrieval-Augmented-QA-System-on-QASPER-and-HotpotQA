@@ -9,7 +9,11 @@ class RetrievalPipeline:
                  cache_dir: str | None = "artifacts/retrieval",
                  embed_fn=None, cache_namespace: str = "default",
                  rerank: bool = False,
-                 reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"):
+                 reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2",
+                 dense_backend: str = "numpy", vector_search: str = "exact",
+                 vector_ef_search: int = 100):
+        if dense_backend not in ("numpy", "pgvector"):
+            raise ValueError("dense_backend must be numpy or pgvector")
         if len({c["chunk_id"] for c in chunks}) != len(chunks):
             raise ValueError("Every chunk_id must be unique")
         self.chunks = chunks
@@ -23,9 +27,18 @@ class RetrievalPipeline:
         self.reranker_model = reranker_model
         self.reranker = None
         self._by_id = {c["chunk_id"]: c for c in chunks}
+        self.dense_backend = dense_backend
+        self.vector_search, self.vector_ef_search = vector_search, vector_ef_search
 
     def _get_dense(self) -> DenseRetriever:
         if self.dense is None:
+            if self.dense_backend == "pgvector":
+                from retrieval.vector_db import PgVectorRetriever
+                self.dense = PgVectorRetriever(
+                    self.chunks, model=self.embedding_model, cache_namespace=self.cache_namespace,
+                    embed_fn=self.embed_fn, search_mode=self.vector_search,
+                    ef_search=self.vector_ef_search)
+                return self.dense
             self.dense = DenseRetriever(
                 self.chunks, model=self.embedding_model,
                 cache_dir=self.cache_dir, embed_fn=self.embed_fn,
@@ -37,6 +50,10 @@ class RetrievalPipeline:
             from retrieval.reranker import Reranker
             self.reranker = Reranker(self.reranker_model)
         return self.reranker
+
+    def close(self):
+        if self.dense is not None and hasattr(self.dense, "close"):
+            self.dense.close()
 
     def _retrieve(self, query: str, top_k: int, method: str,
                   document_id: str | None, candidate_k: int) -> list[dict]:
