@@ -1,0 +1,5 @@
+split,method,sampled_questions,evaluated_questions,seed,recall_at_5_pct,precision_at_5_pct,mrr_at_5_pct,mean_latency_ms
+validation,BM25,100,82,42,51.24,13.90,38.70,1.89
+validation,Dense,100,82,42,63.92,17.32,49.02,27.39
+validation,Hybrid,100,82,42,61.65,16.83,43.58,38.48
+validation,Hybrid + Reranker,100,82,42,65.79,18.29,50.77,541.34

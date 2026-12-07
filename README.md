@@ -1,4 +1,88 @@
-# CS6400-Project
+# CS6400 Project: Code and Evidence Guide
+
+## Report-to-code map
+
+### Section 2.1 System Architecture (Figure 1)
+- The Mermaid diagram under **Architecture** below is the source for Figure 1. The figure in the paper was rendered with Google Gemini (see the report's AI disclosure). Component names in the diagram map to the files listed in 2.2 and 2.3.
+
+### Section 2.2 Proposed Approach
+- `data_preprocessing/prepare_qasper.py::prepare_split()` and `data_preprocessing/prepare_hotpotqa.py::prepare_split()` create dataset-specific section records, questions, and chunk/evidence mappings.
+- `data_preprocessing/chunking.py::build_chunks()` splits source sections into retrieval units; `data_preprocessing/section_parser.py` parses paper sections; `data_preprocessing/qasper_annotations.py` and `hotpotqa_annotations.py` map gold evidence to chunks.
+- `data_preprocessing/load_processed_data.py::load_processed_split()` reads prepared split artifacts. Preprocessing outputs are generated under `data_preprocessing/data/processed/` and are not committed here.
+- `retrieval/bm25.py::BM25Retriever` implements sparse BM25 retrieval.
+- `retrieval/dense.py::DenseRetriever` embeds queries and chunks through Ollama and supports a local NumPy embedding cache; `retrieval/build_embeddings.py` builds that cache.
+- `retrieval/fusion.py::reciprocal_rank_fusion()` combines ranked lists. `retrieval/pipeline.py::RetrievalPipeline` selects BM25, dense, or hybrid retrieval.
+- `run_retrieval.py::prepare_inputs()` and `main()` run retrieval-only comparisons. Metrics are implemented in `evaluation/retrieval_metrics.py` (`recall_at_k`, `precision_at_k`, `reciprocal_rank`).
+- `run_e2equery.py::query_qasper()` and `query_hotpot()` run dataset-specific inference; `main()` parses run configuration and dispatches the experiment.
+- `query/pipeline.py::get_qasper_prompts()` and `query/prompts.py::get_qasper_prompt()` / `get_hotpot_prompt()` assemble evidence-aware prompts. `query/llm_utils.py` calls the Ollama chat model.
+
+### Section 2.3 Implementation Details
+- `retrieval/vector_db.py` and `retrieval/index_vectors.py` implement the optional PostgreSQL/pgvector storage and indexing path. It is not the default backend.
+- `retrieval/reranker.py::Reranker` implements optional cross-encoder reranking.
+
+### Section 3.1 QASPER
+
+- **Figure 1 and QASPER pipeline:** The shared preprocessing, retrieval, and
+  prompt components are mapped in Sections 2.2 and 2.3 above. For QASPER,
+  `data_preprocessing/qasper_annotations.py::parse_questions()` and
+  `map_evidence()` prepare question annotations and evidence mappings;
+  `query/pipeline.py::get_qasper_prompts()` searches each question's paper;
+  `query/llm_utils.py::get_qasper_prediction()` parses the answer and evidence.
+- **QASPER evaluation:** `run_qasper_full.py::main()` runs and checkpoints QA;
+  `evaluation/qasper_evidence.py::ParagraphCorpus` and
+  `scripts/qasper_rescore_evidence.py` implement the paragraph-projected
+  evidence scoring used in the report. `scripts/qasper_recover_answers.py`
+  recovers valid answers lost by the earlier parser.
+
+## Contributions and reused code
+| Component | Written or modified by the team | Reused / adapted from |
+|---|---|---|
+| Preprocessing, chunking, evidence-to-chunk mapping (`data_preprocessing/`) | Written by the team | Dataset files from QASPER / HotpotQA |
+| `retrieval/bm25.py` | Wrapper, indexing, interface | `TODO BM25 library name` |
+| `retrieval/dense.py`, `build_embeddings.py`, `fusion.py`, `pipeline.py` | Written by the team | Ollama + `embeddinggemma:300m` |
+| `retrieval/vector_db.py`, `index_vectors.py` | Written by the team | PostgreSQL, pgvector |
+| `retrieval/reranker.py` | Wrapper, candidate handling | `cross-encoder/ms-marco-MiniLM-L6-v2` |
+| Prompting, parsing, multi-hop logic (`query/pipeline.py`, `prompts.py`, `llm_utils.py`) | Written by the team | Gemma 4:E4B via Ollama |
+| `run_retrieval.py`, `run_e2equery.py`, `run_qasper_full.py`, experiment scripts | Written by the team | None |
+| Paragraph-projected evidence scoring (`evaluation/qasper_evidence.py`, `scripts/qasper_rescore_evidence.py`) | Written by the team | None |
+| `query/evaluate_qasper.py` | Modified | [QASPER baseline evaluator](https://github.com/allenai/qasper-led-baseline/blob/main/scripts/evaluator.py) |
+| `query/evaluate_hotpot.py` | Modified | [Official HotpotQA evaluation script](https://github.com/hotpotqa/hotpot) |
+
+**AI-assisted code:** per the report's disclosure, OpenAI Codex and ChatGPT were
+used to generate and debug code, including the HotpotQA experiment code. The
+team reviewed all generated code against the project requirements.
+
+**Section 3.2 HotpotQA**
+- `run_experiment_hotpot.sh`: runs the HotpotQA QA experiment (all method / rerank / hop configurations) on the 100-question validation sample.
+- `queue_run1.ps1`: queues the retrieval runs that generate the Table 2 configurations (12 = 3 methods x rerank on/off x 1 or 2 hops).
+- `csv_convert_hotpot_retrieval.py`: converts raw retrieval outputs into the CSV of Table 2 (`/results`).
+- Hardware: HotpotQA QA ran on a GTX 1660 Ti / Core i7-9750H machine and QASPER on an RTX 4050 / Ryzen 7 7435HS machine, so latencies are not comparable across benchmarks.
+
+### Section 3.3 Evaluation Metrics
+- `query/evaluate_qasper.py::evaluate()` scores QASPER answers and evidence. `query/evaluate_hotpot.py::eval()` scores HotpotQA answers and supporting facts. `query/evaluate_qasper_all.py` aggregates QASPER split evaluations. These evaluation codes are mainly adopted from the original repo.
+
+### Section 4.1 QASPER Results
+
+- **Table 3:** `run_retrieval.py` produces the retrieval measurements;
+  [`predictions/qasper/qasper_retrieval.csv`](predictions/qasper/qasper_retrieval.csv)
+  contains the reported table.
+- **Table 4:** `run_qasper_full.py` produces QA predictions; answer recovery and
+  paragraph evidence rescoring produce the reported scores in
+  [`predictions/qasper/qasper_end_to_end.csv`](predictions/qasper/qasper_end_to_end.csv).
+
+The CSVs contain the report tables. The underlying run summaries, predictions,
+responses and scoring audits are local, Git-ignored `results/` artifacts: the
+reported runs are under `qasper_local_100_after_prompt_change/` and
+`qasper_local_standardized_full/`, with rescoring audits under
+`qasper_local_standardized_answer_recovery/`, `qasper_local_paragraph_evidence/`
+and `qasper_local_test_paragraph_evidence/`. Experiment settings, commands and
+reproducibility limitations are in the QASPER experiment guide in `main`'s README.
+
+### Section 4.2 HotpotQA Results
+- `scripts/evaluate_hotpot.sh`: scripts to generate Table 5 results
+- `predictions/hotpot/evaluation.csv`: metrics used in Table 5
+
+
 
 ## Architecture
 

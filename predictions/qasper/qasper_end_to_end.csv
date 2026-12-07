@@ -1,0 +1,9 @@
+split,method,questions,extractive_f1_pct,abstractive_f1_pct,yes_no_f1_pct,unanswerable_f1_pct,paragraph_projected_evidence_f1_pct,overall_answer_f1_pct
+validation,BM25,1005,28.41,21.29,57.46,23.17,29.90,29.62
+validation,Dense,1005,31.62,22.74,55.55,17.07,36.64,31.13
+validation,Hybrid,1005,30.32,22.34,57.93,18.29,33.38,30.62
+validation,Hybrid + Reranker,1005,32.29,21.91,60.05,14.12,35.57,31.52
+test,BM25,1451,31.07,20.63,72.61,21.70,32.17,34.02
+test,Dense,1451,37.62,22.02,72.54,20.95,40.07,37.99
+test,Hybrid,1451,34.32,22.67,73.42,22.22,35.93,36.50
+test,Hybrid + Reranker,1451,36.72,21.46,76.15,18.27,38.74,37.57
