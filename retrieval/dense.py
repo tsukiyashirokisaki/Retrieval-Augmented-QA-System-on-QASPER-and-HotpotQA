@@ -3,7 +3,7 @@ import json
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 from typing import Callable
-
+from tqdm import tqdm
 import numpy as np
 
 
@@ -46,7 +46,7 @@ class DenseRetriever:
                 self.vectors = self._normalize(vectors)
                 return
             parts = []
-            for start in range(0, len(chunks), batch_size):
+            for start in tqdm(range(0, len(chunks), batch_size)):
                 texts = [c["text"] for c in chunks[start:start + batch_size]]
                 parts.append(np.asarray(self.embed_fn(texts), dtype=np.float32))
             vectors = np.vstack(parts)

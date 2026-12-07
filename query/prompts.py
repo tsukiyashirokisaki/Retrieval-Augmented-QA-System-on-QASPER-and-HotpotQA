@@ -5,11 +5,11 @@ Prompt construction is kept separate from retrieval, model calls and scoring.
 
 from data_preprocessing.text_utils import normalize_for_match
 
-def get_qasper_prompt(data, question, evidence_texts, evidence_max_len=250,
+def get_qasper_prompt(data, question, evidence_texts, evidence_max_len=None,
                       standardize_answers=False):
-    """Format retrieved passages; evidence indices refer to evidence_texts."""
+    """Format full retrieved passages by default; indices refer to evidence_texts."""
     evidence = "\n".join(
-        f"{index}. {text[:evidence_max_len]}"
+        f"{index}. {text if evidence_max_len is None else text[:evidence_max_len]}"
         for index, text in enumerate(evidence_texts)
     )
     prompt = f"""Answer the question using only the scientific paper below.
@@ -82,17 +82,19 @@ def _hotpot_retrieved_sentences(data, hits):
     return list(dict.fromkeys(rows))
 
 
-def get_hotpot_prompt(data, pipeline, args, return_evidence_map=False):
+def get_hotpot_prompt(data, pipeline, args, return_evidence_map=False,
+                      retrieval_query=None, prior_evidence=None):
     question = data["question"]
-    # Retrieve evidence using the selected retrieval method
+    # Later hops search for the missing fact, while retaining earlier-hop evidence.
     hits = pipeline.search(
-        question,
+        retrieval_query or question,
         top_k=args.top_k,
         method=args.method,
         candidate_k=args.candidate_k
     )
 
-    evidence_map = _hotpot_retrieved_sentences(data, hits)
+    evidence_map = list(dict.fromkeys([*(prior_evidence or []),
+                                       *_hotpot_retrieved_sentences(data, hits)]))
     evidence = [
         f"[Evidence {i}] Article: {title} | Original sentence index: {sent_id}\n{sentence}"
         for i, (title, sent_id, sentence) in enumerate(evidence_map)

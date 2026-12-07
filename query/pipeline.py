@@ -2,7 +2,7 @@
 from query.prompts import get_qasper_prompt
 
 
-def get_qasper_prompts(args, data, pipeline, evidence_max_len=250):
+def get_qasper_prompts(args, data, pipeline, evidence_max_len=None):
     """Return prompts and full evidence texts in the dataset question order."""
     prompts, full_evidences = [], []
     for question in data["qas"]["question"]:
