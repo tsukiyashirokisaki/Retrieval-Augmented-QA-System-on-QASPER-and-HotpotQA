@@ -1,4 +1,4 @@
-﻿"""Run retrieval and evidence metrics on preprocessed QASPER/HotpotQA data."""
+"""Run retrieval and evidence metrics on preprocessed QASPER/HotpotQA data."""
 import argparse
 from collections import defaultdict
 import json
@@ -12,6 +12,7 @@ from data_preprocessing.load_processed_data import PROCESSED_DIR, load_processed
 from evaluation.retrieval_metrics import precision_at_k, recall_at_k, reciprocal_rank
 from retrieval.pipeline import RetrievalPipeline
 from query.llm_utils import chat
+from retrieval.vector_db import add_vector_arguments, vector_options
 
 
 def prepare_inputs(data):
@@ -72,6 +73,8 @@ def main():
     parser.add_argument("--model", default="gemma4:e4b", help="LLM for follow-up queries")
     
     args = parser.parse_args()
+    if not 1 <= args.vector_ef_search <= 1000:
+        parser.error("vector-ef-search must be between 1 and 1000")
     if args.top_k < 1 or args.candidate_k < 1 or args.limit < 0:
         parser.error("top-k/candidate-k must be positive; limit cannot be negative")
     if args.warmup < 0:
@@ -96,7 +99,7 @@ def main():
     cache_dir = args.embedding_cache_dir or args.output_dir / "embeddings"
     namespace = f"{args.dataset}/{args.split}"
     methods = ["bm25", "dense", "hybrid"] if args.method == "all" else [args.method]
-    if args.require_cache and any(m in methods for m in ("dense", "hybrid")):
+    if args.dense_backend == "numpy" and args.require_cache and any(m in methods for m in ("dense", "hybrid")):
         import hashlib
         from retrieval.dense import DenseRetriever
         signature = DenseRetriever.cache_signature(args.embedding_model, namespace)
@@ -119,6 +122,7 @@ def main():
                "warmup": args.warmup, "bm25_index_setup_seconds": bm25_setup,
                "notes": "Retrieval only. MRR is truncated at k. Questions without mapped evidence are excluded from quality averages. Query latency excludes corpus index setup and warmups.",
                "methods": {}}
+    summary.update(vector_options(args))
     if any(m in methods for m in ("dense", "hybrid")):
         start = perf_counter()
         pipeline._get_dense()
@@ -181,6 +185,7 @@ def main():
     (output_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print("\n" + json.dumps(summary, indent=2))
     print(f"Saved results to {output_dir.resolve()}")
+    pipeline.close()
 
 
 if __name__ == "__main__":

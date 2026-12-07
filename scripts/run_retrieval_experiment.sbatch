@@ -41,6 +41,7 @@ LIMIT=${LIMIT:-100}
 python run_retrieval.py --dataset "$DATASET" --split "$SPLIT" \
     --method all --limit "$LIMIT" --seed 42 --top-k 5 --candidate-k 20 \
     --embedding-model "${EMBEDDING_MODEL:-embeddinggemma:300m}" \
+    --dense-backend "${DENSE_BACKEND:-numpy}" --vector-search "${VECTOR_SEARCH:-exact}" \
     --embedding-cache-dir "${CACHE_DIR:-$HOME/scratch/cs6400-embedding-cache}" \
     --require-cache \
     --output-dir "results/retrieval_${DATASET}_${SPLIT}_${LIMIT}_$SLURM_JOB_ID"

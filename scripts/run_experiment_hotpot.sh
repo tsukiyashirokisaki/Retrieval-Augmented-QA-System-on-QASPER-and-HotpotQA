@@ -4,10 +4,10 @@ set -euo pipefail
 dataset=hotpot
 split=${SPLIT:-validation}
 limit=${LIMIT:-100}
-top_k=${TOP_K:-10}
-candidate_k=${CANDIDATE_K:-5000}
+top_k=5
+candidate_k=20
 hops_values=(${HOPS_VALUES:-1 2})
-methods=(${METHODS:-dense bm25 hybrid})
+methods=(${METHODS:-bm25 dense hybrid})
 rerank_modes=(plain rerank)
 
 for hops in "${hops_values[@]}"; do
