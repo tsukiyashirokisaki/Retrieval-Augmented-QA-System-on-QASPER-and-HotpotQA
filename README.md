@@ -1,4 +1,23 @@
 # CS6400-Project
+## Report Guide and Code References
+
+Use this map to connect report sections to the implementation and generated artifacts. The report should distinguish measured results from design choices and explain what the results show.
+
+- **1. Introduction** — Summarize the retrieval problem, motivation, contributions, and findings. Base findings on the experiment outputs below.
+- **2. Design and Implementation**
+  - **System architecture:** The Mermaid diagram above summarizes preprocessing through retrieval, answer generation, and evaluation. Dataset processing is implemented in `data_preprocessing/`; prompt construction is in `query/prompts.py`.
+  - **Proposed approach:** `retrieval/pipeline.py` combines BM25, dense, and hybrid retrieval. The component implementations are in `retrieval/bm25.py`, `retrieval/dense.py`, and `retrieval/fusion.py`. Optional cross-encoder reranking is in `retrieval/reranker.py`.
+  - **Implementation details:** `run_e2equery.py` defines the end-to-end model defaults and experiment options. The current dense retrieval implementation uses Ollama embeddings with a local NumPy cache; pgvector support is optional work on the `vector_db` branch.
+- **3. Experimental Setup**
+  - `run_retrieval.py` evaluates QASPER or HotpotQA using the selected split, shared processed chunks, and BM25, dense, or hybrid retrieval. `--limit` selects a reproducible sample (seed 42); `--limit 0` runs all available questions.
+  - `run_e2equery.py` runs answer-generation experiments. Record the dataset split, sample limit, retrieval method, top-k, reranking setting, and HotpotQA hop count used for each result. The defaults and commands in this README are examples, not a substitute for reporting the actual run configuration.
+  - Record hardware and software environment details for the actual experiment; they are machine- and run-specific.
+- **4. Evaluation**
+  - **Retrieval quality:** `evaluation/retrieval_metrics.py` calculates Recall@k, Precision@k, and MRR@k against mapped relevant chunk IDs. `run_retrieval.py` writes `summary.json` and per-question `results.jsonl` under `artifacts/dataset_retrieval/<dataset>/<split>/` by default. Questions without mapped evidence are excluded from retrieval metric averages.
+  - **End-to-end QA and provenance:** `run_e2equery.py` writes predictions with the selected supporting evidence. `query/evaluate_qasper.py` and `query/evaluate_hotpot.py` compute answer and evidence/supporting-fact metrics. The scripts `query/evaluate_qasper_all.py` and `scripts/evaluate_hotpot.sh` aggregate results into `predictions/qasper/qasper_results.csv` and, by default, `predictions/hotpot/evaluation.csv`.
+  - **System performance:** Retrieval query timing is recorded in retrieval result files; end-to-end attempt latency is written alongside predictions as `.latency.jsonl`. Report the measured values and the settings under which they were collected.
+  - **Analysis:** Compare the same split, chunk corpus, and metric settings across BM25, dense, and hybrid runs. Use examples from prediction files to discuss evidence quality, and use reranking, hop-count, or other controlled runs for ablations where available.
+- **5. Lessons Learned** — Describe design changes, unsuccessful approaches, trade-offs, and takeaways based on the project work and observed runs; these are not generated automatically by the code.
 
 ## Architecture
 
