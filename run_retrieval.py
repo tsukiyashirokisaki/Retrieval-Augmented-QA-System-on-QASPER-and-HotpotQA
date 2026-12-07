@@ -72,7 +72,6 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/dataset_retrieval"))
     parser.add_argument("--resume", action="store_true", help="Continue from an existing results.jsonl instead of overwriting it")
     parser.add_argument("--rerank", action="store_true",help="Rerank candidates with a cross-encoder")
-    parser.add_argument("--reranker-model", default="cross-encoder/ms-marco-MiniLM-L-6-v2")
     parser.add_argument("--hops", type=int, default=1, help="Retrieval hops (1 = single pass)")
     parser.add_argument("--model", default="gemma4:e4b", help="LLM for follow-up queries")
     
@@ -113,7 +112,7 @@ def main():
     start = perf_counter()
     pipeline = RetrievalPipeline(chunks, embedding_model=args.embedding_model,
                              cache_dir=str(cache_dir), cache_namespace=namespace,
-                             rerank=args.rerank, reranker_model=args.reranker_model)
+                             rerank=args.rerank, **reranker_options(args), **vector_options(args))
     bm25_setup = perf_counter() - start
     print(f"Loaded {len(chunks)} chunks; running {len(questions)} questions.")
     print("QASPER searches the question's paper; HotpotQA searches the entire split corpus.")

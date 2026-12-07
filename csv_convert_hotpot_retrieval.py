@@ -1,10 +1,11 @@
 
+import argparse
 import json
 import csv
 from pathlib import Path
 
 ROOT_DIR = Path("artifacts/hotpot_validation_retrieval")
-OUTPUT_DIR = Path("results/hotpot_validation_retrieval_csv")
+OUTPUT_DIR = Path("artifacts/hotpot_validation_retrieval_csv")
 
 CSV_COLUMNS = [
     "question_id",
@@ -24,14 +25,16 @@ CSV_COLUMNS = [
 ]
 
 
-def process_folder(folder):
-    jsonl_path = folder / "results.jsonl"
+def process_folder(folder, output_dir=OUTPUT_DIR):
+    jsonl_path = folder / "hotpot" / "validation" / "results.jsonl"
+    if not jsonl_path.exists():
+        jsonl_path = folder / "results.jsonl"
 
     if not jsonl_path.exists():
         print(f"Skipping {folder}: results.jsonl not found")
         return
 
-    csv_path = OUTPUT_DIR / f"{folder.name}.csv"
+    csv_path = output_dir / f"{folder.name}.csv"
     rows = []
 
     with open(jsonl_path, "r", encoding="utf-8") as f:
@@ -86,16 +89,19 @@ def process_folder(folder):
 
 
 def main():
-    if not ROOT_DIR.exists():
-        print(f"Directory not found: {ROOT_DIR}")
-        return
+    parser = argparse.ArgumentParser(description="Convert HotpotQA retrieval JSONL results to CSV.")
+    parser.add_argument("--input-dir", type=Path, default=ROOT_DIR)
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
+    args = parser.parse_args()
+    if not args.input_dir.is_dir():
+        parser.error(f"Directory not found: {args.input_dir}")
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    folders = [p for p in ROOT_DIR.iterdir() if p.is_dir()]
+    folders = [p for p in args.input_dir.iterdir() if p.is_dir()]
 
     for folder in sorted(folders):
-        process_folder(folder)
+        process_folder(folder, args.output_dir)
 
     print("\nConversion complete!")
 
