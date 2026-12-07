@@ -168,6 +168,84 @@ in the processed split, so quick runs stay aligned with the indexed corpus. For 
 evaluation, preprocess the full split with `python data_preprocessing/prepare_hotpotqa.py`
 before running `run_e2equery.py`.
 
+### PostgreSQL / pgvector backend
+
+The default dense backend remains NumPy. Use `--dense-backend pgvector` to
+search persistent PostgreSQL vectors for dense and hybrid retrieval. BM25
+continues to use the shared chunks locally. Preprocessing is unchanged.
+
+Install the updated dependencies with `python -m pip install -r requirements.txt`.
+For a local database, install/start Docker Desktop and run these commands in
+Git Bash from the repository root (choose your own URL-safe password):
+
+```sh
+export VECTOR_DB_PASSWORD='choose-a-password'
+docker compose -f compose.vector-db.yml up -d --wait
+export VECTOR_DATABASE_URL="postgresql://cs6400:${VECTOR_DB_PASSWORD}@localhost:5433/cs6400"
+```
+
+PowerShell uses `$env:VECTOR_DB_PASSWORD = 'choose-a-password'` and
+`$env:VECTOR_DATABASE_URL = "postgresql://cs6400:$($env:VECTOR_DB_PASSWORD)@localhost:5433/cs6400"`
+instead of `export`. The Docker volume retains database contents across restarts.
+Stop it with `docker compose -f compose.vector-db.yml down`; restarting it reuses
+the volume. An existing PostgreSQL server with pgvector installed also works:
+set `VECTOR_DATABASE_URL` to that server. Import requires permission to enable
+the extension and create tables/indexes in the active schema.
+
+Import each dataset/split once from its existing embedding cache:
+
+```sh
+python -m retrieval.index_vectors --dataset qasper --split validation --cache-dir artifacts/dataset_retrieval/embeddings --hnsw
+```
+
+The importer reuses `DenseRetriever`'s cache checks and row alignment, including
+supported legacy caches. It does not generate embeddings. It stores the full
+chunk metadata and vectors using a transactional COPY import. Repeating an
+identical import reuses the collection; adding `--hnsw` builds its cosine index.
+Model, dataset/split, chunk text, IDs and provenance identify each collection;
+changed inputs create a separate collection, preserving prior experiments.
+Vector checksums reject an incompatible reimport into an existing collection.
+
+Run the same retrieval experiment against the database:
+
+```sh
+python run_retrieval.py --dataset qasper --split validation --method all --limit 100 --seed 42 --dense-backend pgvector --output-dir results/pgvector_exact
+```
+
+Query runs do not load the `.npy` corpus or re-embed chunks. They validate the
+collection identity, embed each question with the selected Ollama embedding
+model, and search PostgreSQL. Results retain the same chunk metadata, ranks,
+and cosine-similarity scores used by the NumPy pipeline. The original cache
+files are needed for import, not subsequent database searches. `--require-cache`
+applies only to the NumPy backend; pgvector always requires a matching import.
+The connection URL is read from the environment and is not saved in manifests.
+
+Exact cosine search is the default for comparable baseline measurements.
+`--vector-search hnsw --vector-ef-search 100` enables approximate global search
+when the collection has an HNSW index. Approximate search can change retrieval
+quality and may return fewer than k results; measure quality as well as latency.
+Paper-restricted QASPER queries always use exact filtered search, even in HNSW
+mode, to avoid losing results through ANN post-filtering. HNSW therefore mainly
+benefits global searches such as HotpotQA; a database is not guaranteed to be
+faster than NumPy for small corpora or paper-restricted searches.
+
+Full QASPER answer/evidence scoring supports the same backend:
+
+```sh
+python run_qasper_full.py --split validation --method hybrid --standardize-answers --dense-backend pgvector --output-dir results/qasper_pgvector
+```
+
+`run_e2equery.py` also accepts the backend options for its retrieval-based QASPER
+path. Its existing HotpotQA QA path uses supplied context; use `run_retrieval.py`
+to compare database retrieval on HotpotQA. For PACE, provide a reachable database
+URL and export `DENSE_BACKEND=pgvector` to `scripts/run_retrieval_experiment.sbatch`.
+The Compose setup above is for local Docker; it is not a PACE service launcher.
+
+Offline tests: `python -m unittest retrieval.test_vector_db`.
+To also test live COPY import, cosine parity, document filters, HNSW, and
+idempotency, set `TEST_VECTOR_DATABASE_URL` to a disposable test database and
+rerun that command. Integration tests create and remove an isolated test schema.
+
 ## 6. Process the Evaluation Dataset
 
 Prepare the dataset used by the evaluation pipeline:
