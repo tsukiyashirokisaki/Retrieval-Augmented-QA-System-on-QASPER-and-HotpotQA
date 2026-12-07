@@ -458,3 +458,67 @@ python -m unittest discover -s tests
 ```
 
 The live pgvector test is skipped unless `TEST_VECTOR_DATABASE_URL` is set.
+
+## HotpotQA Retrieval Experiments and CSV Conversion
+
+### 1. Run retrieval experiments
+
+Run the following command to execute all 12 experiments (BM25, dense, and hybrid; one-hop and two-hop; reranking enabled and disabled):
+```powershell
+.\queue_run1.ps1
+```
+
+### 2. Convert retrieval results to CSV
+
+After the retrieval experiments finish, run the CSV conversion script:
+
+```powershell
+& $Python csv_convert_hotpot_retrieval.py
+```
+
+The script reads the retrieval results from the JSONL files and converts them into CSV format. It processes each question and extracts its question-level information, including:
+
+- `question_id` and `question`
+- Retrieval `method` and `latency_seconds`
+- Evaluation metrics: `recall@k`, `precision@k`, and `mrr@k`
+- `relevant_chunk_ids`
+
+It also flattens the retrieved hits so that **each retrieved chunk is represented by a separate CSV row**. Each row includes:
+
+- `rank`
+- `chunk_id`
+- `doc_id`
+- `title`
+- `text`
+- `score`
+
+Question-level information is repeated for each retrieved chunk belonging to the same question. Questions with no retrieved hits are preserved as rows with empty hit fields.
+
+The resulting CSV files contain the following columns:
+
+```text
+question_id
+question
+method
+latency_seconds
+recall@k
+precision@k
+mrr@k
+relevant_chunk_ids
+rank
+chunk_id
+doc_id
+title
+text
+score
+```
+
+The script saves one CSV per retrieval method in:
+
+```text
+results/hotpot_validation_retrieval_csv/
+```
+
+CSV files are written with `utf-8-sig` encoding for compatibility with spreadsheet applications.
+
+**Note:** The experiment output paths and the input paths configured in `csv_convert_hotpot_retrieval.py` must match. The experiment command above produces JSONL files under each run's `hotpot/validation/` subdirectory, so the converter must read from those nested paths.
