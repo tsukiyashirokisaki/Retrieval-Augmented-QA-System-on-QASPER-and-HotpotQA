@@ -117,14 +117,20 @@ class VectorContracts(unittest.TestCase):
                 "evidence": [{"question_id": "q", "matched_chunk_ids": ["a"]}]}
         with tempfile.TemporaryDirectory() as folder:
             argv = ["run_retrieval.py", "--method", "all", "--dense-backend", "pgvector",
-                    "--require-cache", "--output-dir", folder]
+                    "--vector-search", "hnsw", "--vector-ef-search", "42",
+                    "--reranker-device", "cpu", "--require-cache", "--output-dir", folder]
             with patch("sys.argv", argv), patch.object(run_retrieval, "load_processed_split", return_value=data), patch(
                 "retrieval.vector_db.PgVectorRetriever"
-            ) as pg, patch("retrieval.pipeline.DenseRetriever") as dense, contextlib.redirect_stdout(io.StringIO()):
+            ) as pg, patch("retrieval.pipeline.DenseRetriever") as dense, patch.object(
+                run_retrieval, "RetrievalPipeline", wraps=RetrievalPipeline
+            ) as pipeline, contextlib.redirect_stdout(io.StringIO()):
                 pg.return_value.search.return_value = [{**CHUNKS[0], "score": 1, "rank": 1}]
                 run_retrieval.main()
                 dense.assert_not_called()
                 pg.return_value.close.assert_called_once()
+                self.assertEqual(pg.call_args.kwargs["search_mode"], "hnsw")
+                self.assertEqual(pg.call_args.kwargs["ef_search"], 42)
+                self.assertEqual(pipeline.call_args.kwargs["reranker_device"], "cpu")
             summary = json.loads((Path(folder) / "qasper/validation/summary.json").read_text())
             self.assertEqual(summary["dense_backend"], "pgvector")
             self.assertEqual(summary["methods"]["dense"]["metrics"]["recall@k"], 1)

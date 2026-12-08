@@ -56,9 +56,9 @@ used to generate and debug code, including the HotpotQA experiment code. The
 team reviewed all generated code against the project requirements.
 
 **Section 3.2 HotpotQA**
-- `run_experiment_hotpot.sh`: runs the HotpotQA QA experiment (all method / rerank / hop configurations) on the 100-question validation sample.
+- `scripts/run_experiment_hotpot.sh`: runs the HotpotQA QA experiment (all method / rerank / hop configurations) on the 100-question validation sample.
 - `queue_run1.ps1`: queues the retrieval runs that generate the Table 2 configurations (12 = 3 methods x rerank on/off x 1 or 2 hops).
-- `csv_convert_hotpot_retrieval.py`: converts raw retrieval outputs into the CSV of Table 2 (`/results`).
+- `csv_convert_hotpot_retrieval.py`: converts raw retrieval outputs into CSVs; its default output is `artifacts/hotpot_validation_retrieval_csv/`. The report CSVs are in `results/hotpot_validation_retrieval_csv/`.
 - Hardware: HotpotQA QA ran on a GTX 1660 Ti / Core i7-9750H machine and QASPER on an RTX 4050 / Ryzen 7 7435HS machine, so latencies are not comparable across benchmarks.
 
 ### Section 3.3 Evaluation Metrics
@@ -74,7 +74,8 @@ team reviewed all generated code against the project requirements.
   [`predictions/qasper/qasper_end_to_end.csv`](predictions/qasper/qasper_end_to_end.csv).
 
 The CSVs contain the report tables. The underlying run summaries, predictions,
-responses and scoring audits are local, Git-ignored `results/` artifacts: the
+responses and scoring audits are local `results/` artifacts not included in the
+repository: the
 reported runs are under `qasper_local_100_after_prompt_change/` and
 `qasper_local_standardized_full/`, with rescoring audits under
 `qasper_local_standardized_answer_recovery/`, `qasper_local_paragraph_evidence/`
@@ -159,36 +160,36 @@ python data_preprocessing/prepare_qasper.py
 python data_preprocessing/prepare_hotpotqa.py
 ```
 
-The preprocessing scripts generate raw and processed data as needed. Processed data is organized by dataset split under `data/processed/`.
+The preprocessing scripts generate raw and processed data as needed. Data is stored under `data_preprocessing/data/`, with processed files organized by dataset and split.
 
 Expected directory structure:
 
 ```text
-data/
+data_preprocessing/data/
 ├── raw/
 └── processed/
     ├── qasper/
     │   ├── train/
     │   ├── validation/
     │   └── test/
-    └── hotpotqa/
+    └── hotpot/
         ├── train/
         └── validation/
 ```
 
 Each processed split contains the following files:
 
-- `chunks.jsonl` — text chunks prepared for embedding and retrieval.
-- `questions.jsonl` — questions and associated metadata.
-- `evidence_chunk_map.jsonl` — mappings between evidence and chunks.
-- `preprocessing_report.json` — preprocessing statistics and validation information.
+- `chunks_<dataset>.jsonl` — text chunks prepared for embedding and retrieval.
+- `questions_<dataset>.jsonl` — questions and associated metadata.
+- `evidence_chunk_map_<dataset>.jsonl` — mappings between evidence and chunks.
+- `preprocessing_report_<dataset>.json` — preprocessing statistics and validation information.
 
 ## 4. Load Processed Data
 
 Use `load_processed_data.py` and its `load_processed_split()` function to load a processed dataset split. This avoids manually reading the JSONL files.
 
 ```python
-from load_processed_data import load_processed_split
+from data_preprocessing.load_processed_data import load_processed_split
 
 # Load a processed split
 data = load_processed_split("train", dataset="hotpot")
@@ -197,7 +198,7 @@ data = load_processed_split("train", dataset="hotpot")
 
 chunks = data["chunks"]
 questions = data["questions"]
-evidence_chunk_map = data["evidence_chunk_map"]
+evidence_chunk_map = data["evidence"]
 
 # Text to embed and index in a vector database
 texts = [chunk["text"] for chunk in chunks]
@@ -303,13 +304,13 @@ Full QASPER answer/evidence scoring supports the same backend:
 python run_qasper_full.py --split validation --method hybrid --standardize-answers --dense-backend pgvector --output-dir results/qasper_pgvector
 ```
 
-`run_e2equery.py` also accepts the backend options for its retrieval-based QASPER
-path. Its existing HotpotQA QA path uses supplied context; use `run_retrieval.py`
-to compare database retrieval on HotpotQA. For PACE, provide a reachable database
+`run_e2equery.py` also accepts the backend options for its QASPER and HotpotQA
+retrieval paths. HotpotQA maps retrieved sentences to the question's supplied
+context for provenance. For PACE, provide a reachable database
 URL and export `DENSE_BACKEND=pgvector` to `scripts/run_retrieval_experiment.sbatch`.
 The Compose setup above is for local Docker; it is not a PACE service launcher.
 
-Offline tests: `python -m unittest retrieval.test_vector_db`.
+Offline tests: `python -m unittest tests.test_vector_db`.
 To also test live COPY import, cosine parity, document filters, HNSW, and
 idempotency, set `TEST_VECTOR_DATABASE_URL` to a disposable test database and
 rerun that command. Integration tests create and remove an isolated test schema.
@@ -343,15 +344,17 @@ python run_e2equery.py --dataset qasper --split train --limit 100
 `--limit` is a sample count. Positive values randomly select that many examples
 (or the full split if it is smaller), reproducibly using seed 42. Omit `--limit`
 or use `--limit 0` to run the full split.
-Run all experiment, e.g.
+Run the dataset-specific experiment scripts, e.g.
 
 ```sh
-bash scripts/run_experiment.sh
+bash scripts/run_experiment_qasper.sh
+bash scripts/run_experiment_hotpot.sh
 ```
 
 ## 8. Evaluate Results
 
-Run the evaluation scripts for QASPER and HotpotQA:
+Use the QASPER experiment guide below to score full-split QASPER runs and
+paragraph-projected evidence. To evaluate HotpotQA predictions, run:
 
 ```sh
 python query/evaluate_qasper_all.py 
@@ -362,12 +365,12 @@ Evaluate Subset
 ```sh
 python query/evaluate_qasper.py \
       --gold data/qasper/{split}.json \
-      --predictions predictions/qasper/{split}_{method}.jsonl \
+      --predictions predictions/qasper/{split}_{method}_hops1.jsonl \
       --eval_subset
 
 python query/evaluate_hotpot.py \
             --gold_file data/hotpot/${split}.json \
-            --prediction_file predictions/hotpot/${split}_${method}.jsonl  \
+            --prediction_file predictions/hotpot/${split}_${method}_hops1.jsonl  \
             --eval_subset
 ```
 Arguments:
@@ -383,3 +386,238 @@ Check the scripts for their expected input paths and output formats before runni
 - **HotpotQA**
   - [Official website](https://hotpotqa.github.io/)
   - [GitHub repository](https://github.com/hotpotqa/hotpot)
+
+## QASPER experiment guide
+
+This repository evaluates QASPER question answering using BM25, dense retrieval,
+hybrid retrieval with reciprocal-rank fusion, and hybrid retrieval followed by a
+cross-encoder reranker. Each question searches only its own paper. The same
+paragraph-aware chunks are used for all methods, and the model receives the
+full text of the five selected chunks.
+
+The experiments used `embeddinggemma:300m` for embeddings, `gemma4:e4b` for
+answers, and `cross-encoder/ms-marco-MiniLM-L6-v2` for reranking. Dense search
+used exact cosine search in PostgreSQL/pgvector; BM25 runs in memory. The reported
+chunks targeted 256 tokens, with a maximum of 384 and 48-token overlap for long
+paragraphs. Reranking uses up to 20 candidates, a 512-token input limit, and
+returns five chunks.
+
+### Setup
+
+The commands below use Bash from the repository root. They require Python 3.11,
+[Ollama](https://ollama.com/), Docker with Compose, and enough compute and disk
+space for the models and dataset.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+# Start a dedicated Ollama server with the experiment's context length.
+export OLLAMA_HOST=127.0.0.1:11435
+export OLLAMA_CONTEXT_LENGTH=16384
+export OLLAMA_NUM_PARALLEL=1
+ollama serve > ollama-qasper.log 2>&1 &
+for i in {1..60}; do
+  curl -fsS http://127.0.0.1:11435/api/tags >/dev/null && break
+  sleep 1
+done
+curl -fsS http://127.0.0.1:11435/api/tags >/dev/null
+ollama pull embeddinggemma:300m
+ollama pull gemma4:e4b
+
+# Use an alphanumeric password; keep it consistent with an existing volume.
+export VECTOR_DB_PASSWORD='choose-a-local-password'
+docker compose -f compose.vector-db.yml up -d
+export VECTOR_DATABASE_URL="postgresql://cs6400:${VECTOR_DB_PASSWORD}@127.0.0.1:5433/cs6400"
+```
+
+Wait until `docker compose -f compose.vector-db.yml ps` shows the database as
+healthy. The tokenizer, dataset, and cross-encoder download on first use.
+The Ollama context setting must be present when the server starts; check its
+log for prompt truncation. The reranker commands below use the CPU.
+
+### Prepare QASPER and index embeddings
+
+```bash
+python data_preprocessing/prepare_qasper.py
+
+# Build one embedding cache per split, then import it into pgvector.
+for split in validation test; do
+  python run_retrieval.py --dataset qasper --split "$split" --method dense \
+    --limit 1 --embedding-model embeddinggemma:300m --dense-backend numpy \
+    --embedding-cache-dir artifacts/qasper_embeddings \
+    --output-dir "results/qasper/cache_setup/$split"
+  python -m retrieval.index_vectors --dataset qasper --split "$split" \
+    --embedding-model embeddinggemma:300m --cache-dir artifacts/qasper_embeddings
+done
+```
+
+Preprocessing downloads the QASPER v0.3 train, validation, and test splits and
+writes raw and processed data under `data_preprocessing/data/`. It reuses
+existing raw files when all expected files exist; otherwise it downloads and
+rewrites all three raw split files. See
+`data_preprocessing/load_qasper.py` for the pinned dataset revision. Caches,
+data and embedding caches are Git-ignored; generated `results/` may appear as
+untracked files. A matching cache may be reused instead of
+re-embedding. Embedding generation can take time.
+
+### Run the experiments
+
+For retrieval, evaluate the same seeded subset of 100 validation questions
+for all methods:
+
+```bash
+for method in all reranked; do
+  python run_retrieval.py --dataset qasper --split validation --method "$method" \
+    --limit 100 --seed 42 --top-k 5 --candidate-k 20 \
+    --embedding-model embeddinggemma:300m --dense-backend pgvector \
+    --vector-search exact --reranker-device cpu \
+    --output-dir "results/qasper/retrieval_$method"
+done
+```
+
+`all` runs BM25, dense, and hybrid; `reranked` runs hybrid plus the
+cross-encoder. Each output directory contains a manifest, question-level
+results, and a summary. Retrieval reports Recall@5, Precision@5, MRR@5, and
+query latency; quality averages exclude questions without mapped evidence.
+The reported validation sample had 82 evaluable questions out of 100.
+
+For end-to-end QA, run all four methods on both complete splits:
+
+```bash
+for split in validation test; do
+  for method in bm25 dense hybrid reranked; do
+    python run_qasper_full.py --split "$split" --method "$method" \
+      --model gemma4:e4b --embedding-model embeddinggemma:300m \
+      --dense-backend pgvector --vector-search exact --reranker-device cpu \
+      --top-k 5 --candidate-k 20 --max-tokens 512 --standardize-answers \
+      --output-dir results/qasper/qa
+  done
+done
+```
+
+These runs use temperature 0, full chunks, and standardized `Yes`, `No`, and
+`Unanswerable` instructions. Validation contains 1,005 questions and test
+contains 1,451. Predictions and raw responses are saved per question; rerun an
+identical command to resume an interrupted run. Use a fresh output directory
+when settings or input data change. The recorded test split was also examined
+at the milestone and is not an unseen test set.
+
+### Score evidence
+
+Each QA `summary.json` contains Answer F1 and the original exact-text Evidence
+F1. After all four methods for a split finish, compute the paragraph-level
+Evidence F1 used in our final tables:
+
+```bash
+for split in validation test; do
+  python -m scripts.qasper_rescore_evidence --split "$split" \
+    --input-root "results/qasper/qa/$split" \
+    --processed-dir data_preprocessing/data/processed \
+    --raw "data_preprocessing/data/raw/qasper/qasper-$split-v0.3.json" \
+    --output-dir "results/qasper/${split}_paragraph_evidence"
+done
+```
+
+If using an older validation file named `qasper-dev-v0.3.json`, pass that path
+instead. The scorer projects selected chunks to fully visible source
+paragraphs and compares them with each reference; partial paragraphs and
+unmatched annotations remain in the evaluation. It reports all-question
+scores and a common subset excluding questions with unparseable evidence
+selections. The originally reported validation Answer F1 also used
+`scripts/qasper_recover_answers.py` to recover answers from valid JSON that an
+older parser had discarded; current runs use the updated parser directly.
+
+### Reproducibility and tests
+
+The reported QASPER scores used the original experiment's processed inputs and
+reranker implementation, which may differ from the current code and fresh inputs.
+The reported QASPER chunks packed short paragraphs; the current chunker keeps
+normal paragraphs separate. Rerun results may therefore vary.
+Run manifests record input and code hashes plus model and retrieval settings.
+Exact scores may vary with model versions and hardware; compare manifests and
+model digests when reproducing reported results. The original per-question run
+artifacts are local and not included in Git; report tables are in
+`predictions/qasper/`. The reported validation run used the team's
+`qasper-dev-v0.3.json` and corresponding processed `dev` files; reproducing its
+exact inputs requires those files and their original manifests. A fresh
+download uses the `validation` filename and must be checked for equivalence.
+The PACE instructions in
+[`scripts/QASPER_PACE.md`](scripts/QASPER_PACE.md) describe a separate setup;
+its batch script does not enable the standardized-answer prompt by default.
+
+```bash
+python -m unittest discover -s tests
+```
+
+Two reranker tests currently fail because they expect the original candidate
+metadata, while the current reranker returns updated ranks and scores.
+The live pgvector test is skipped unless `TEST_VECTOR_DATABASE_URL` is set.
+
+## HotpotQA Retrieval Experiments and CSV Conversion
+
+### 1. Run retrieval experiments
+
+Run the following command to execute all 12 experiments (BM25, dense, and hybrid; one-hop and two-hop; reranking enabled and disabled). It uses `python` from the active environment; pass `-Python <path>` to use another executable:
+```powershell
+.\queue_run1.ps1
+```
+
+### 2. Convert retrieval results to CSV
+
+After the retrieval experiments finish, run the CSV conversion script:
+
+```powershell
+python csv_convert_hotpot_retrieval.py
+```
+
+The script reads the retrieval results from the JSONL files and converts them into CSV format. It processes each question and extracts its question-level information, including:
+
+- `question_id` and `question`
+- Retrieval `method` and `latency_seconds`
+- Evaluation metrics: `recall@k`, `precision@k`, and `mrr@k`
+- `relevant_chunk_ids`
+
+It also flattens the retrieved hits so that **each retrieved chunk is represented by a separate CSV row**. Each row includes:
+
+- `rank`
+- `chunk_id`
+- `doc_id`
+- `title`
+- `text`
+- `score`
+
+Question-level information is repeated for each retrieved chunk belonging to the same question. Questions with no retrieved hits are preserved as rows with empty hit fields.
+
+The resulting CSV files contain the following columns:
+
+```text
+question_id
+question
+method
+latency_seconds
+recall@k
+precision@k
+mrr@k
+relevant_chunk_ids
+rank
+chunk_id
+doc_id
+title
+text
+score
+```
+
+The script saves one CSV per experiment configuration in:
+
+```text
+artifacts/hotpot_validation_retrieval_csv/
+```
+
+CSV files are written with `utf-8-sig` encoding for compatibility with spreadsheet applications.
+
+The converter reads the nested `hotpot/validation/results.jsonl` files produced
+by `queue_run1.ps1`. Use `--input-dir` and `--output-dir` to choose other
+locations. The committed report CSVs in `results/hotpot_validation_retrieval_csv/`
+are not overwritten by the default command.

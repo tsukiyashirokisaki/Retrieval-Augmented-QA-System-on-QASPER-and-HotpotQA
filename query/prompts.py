@@ -5,11 +5,11 @@ Prompt construction is kept separate from retrieval, model calls and scoring.
 
 from data_preprocessing.text_utils import normalize_for_match
 
-def get_qasper_prompt(data, question, evidence_texts, evidence_max_len=250,
+def get_qasper_prompt(data, question, evidence_texts, evidence_max_len=None,
                       standardize_answers=False):
-    """Format retrieved passages; evidence indices refer to evidence_texts."""
+    """Format full retrieved passages by default; indices refer to evidence_texts."""
     evidence = "\n".join(
-        f"{index}. {text[:evidence_max_len]}"
+        f"{index}. {text if evidence_max_len is None else text[:evidence_max_len]}"
         for index, text in enumerate(evidence_texts)
     )
     prompt = f"""Answer the question using only the scientific paper below.
