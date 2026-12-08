@@ -1,0 +1,267 @@
+{
+  "methodology": "Only recover nonempty answers from valid JSON; original evidence is not rescored.",
+  "raw_sha256": "0b0e58ae28ea6f70b6dd32ba3f5a782a584d1a58db52a7d3335390d59cc93189",
+  "methods": {
+    "bm25": {
+      "questions": 1005,
+      "original_empty_answers": 13,
+      "recovered_answers": [
+        {
+          "question_id": "b06512c17d99f9339ffdab12cedbc63501ff527e",
+          "answer": "No"
+        },
+        {
+          "question_id": "a1b3e2107302c5a993baafbe177684ae88d6f505",
+          "answer": "The dataset is divided into three parts: 64% for the training set, 16% for the development set, and 20% for the test set."
+        },
+        {
+          "question_id": "78a5546e87d4d88e3d9638a0a8cd0b7debf1f09d",
+          "answer": "Macaw supports multi-turn, multi-modal, and mixed-initiative interactions, enabling research for tasks such as document retrieval, question answering, recommendation, and structured data exploration."
+        },
+        {
+          "question_id": "46227b4265f1d300a5ed71bf40822829de662bc2",
+          "answer": "The paper uses the CNN-Dailymail dataset and the AMR bank."
+        },
+        {
+          "question_id": "a3bb9a936f61bafb509fa12ac0a61f91abcc5106",
+          "answer": "The model achieved state-of-the-art performance on benchmark open-domain and biomedical QC datasets."
+        },
+        {
+          "question_id": "79413ff5d98957c31866f22179283902650b5bb6",
+          "answer": "The dataset used includes two sources of e-book annotation data: editor tags and Amazon search terms. For editor tags, data from 48,705 e-books across 13 publishers was collected, along with metadata like ISBN, title, description text, author, and BISACs. For Amazon search terms, search query logs for 21,243 e-books over 12 months were collected, which also included ISBNs, titles, and description texts."
+        },
+        {
+          "question_id": "e35a7f9513ff1cc0f0520f1d4ad9168a47dc18bb",
+          "answer": "The baseline systems used training data that included KyTea-segmented Japanese texts and pyvi-segmented Vietnamese texts. For comparison, two baseline systems were built for each direction: one using traditional phrase-based statistical machine translation (SMT), and the other using an NMT system."
+        },
+        {
+          "question_id": "73906462bd3415f23d6378590a5ba28709b17605",
+          "answer": "In natural language inference, translating the premise and the hypothesis separately can decrease the lexical overlap between them, which current models are very sensitive to."
+        }
+      ],
+      "unresolved_question_ids": [
+        "493e971ee3f57a821ef1f67ef3cd47ade154e7c4",
+        "506d21501d54a12d0c9fd3dbbf19067802439a04",
+        "c5b0ed5db65051eebd858beaf303809aa815e8e5",
+        "26126068d72408555bcb52977cd669faf660bdf7",
+        "660284b0a21fe3801e64dc9e0e51da5400223fe3"
+      ],
+      "original_answer_scores": {
+        "Answer F1": 0.29321282214410466,
+        "Answer F1 by type": {
+          "extractive": 0.28074080964832177,
+          "abstractive": 0.21232433157270766,
+          "boolean": 0.5660875836314433,
+          "none": 0.23170731707317074
+        }
+      },
+      "recovered_answer_scores": {
+        "Answer F1": 0.29623524553259245,
+        "Answer F1 by type": {
+          "extractive": 0.2841241638672023,
+          "abstractive": 0.2129050516656229,
+          "boolean": 0.5746345921784518,
+          "none": 0.23170731707317074
+        }
+      },
+      "source_sha256": {
+        "manifest.json": "8898a020fbec5f5b80c2829ec8562145667145b3cc59fc1b7cc0fc6fc096faa0",
+        "summary.json": "0fc11ae3aaacdb91a4c92f9b32d50a7bbf01cc1665a609eaa50239aeaa94d26f",
+        "predictions.jsonl": "e1336e5198fa8540c687ae0c02c4f2d754374c0516e138842bca1b1c6f8a1538",
+        "responses.jsonl": "636ca6a90cf168b8931f744564e7899652349a1d69b08302772d8a4f9dd29537"
+      }
+    },
+    "dense": {
+      "questions": 1005,
+      "original_empty_answers": 12,
+      "recovered_answers": [
+        {
+          "question_id": "4944cd597b836b62616a4e37c045ce48de8c82ca",
+          "answer": "SBERT and SRoBERTa were evaluated on common STS tasks and transfer learning tasks, including MR, CR, SUBJ, and MPQA."
+        },
+        {
+          "question_id": "8df35c24af9efc3348d3b8d746df116480dfe661",
+          "answer": "Yes"
+        },
+        {
+          "question_id": "3e88fb3d28593309a307eb97e875575644a01463",
+          "answer": "The baselines compared against FacTweet include LR + Bag-of-words, Tweet2vec, LR + All Features (tweet-level), and LR + All Features (chunk-level)."
+        },
+        {
+          "question_id": "09c86ef78e567033b725fc56b85c5d2602c1a7c3",
+          "answer": "The ensemble is formed by averaging the predictions from the individual models. The single models are selected using a greedy ensemble method: starting with the best performing model based on validation performance, each subsequent model is added if it improves the validation performance, and discarded otherwise, until each model has been tried once."
+        },
+        {
+          "question_id": "bdf93053b1b9b0a21f77ed370cf4d5a10df70e3e",
+          "answer": "On the holdout set, the classifier achieved an accuracy of 89.6% and an F1-score of 89.2%."
+        }
+      ],
+      "unresolved_question_ids": [
+        "6b9b9e5d154cb963f6d921093539490daa5ebbae",
+        "6844683935d0d8f588fa06530f5068bf3e1ed0c0",
+        "43f074bacabd0a355b4e0f91a1afd538c0a6244f",
+        "312e9cc11b9036a6324bdcb64eca6814053ffa17",
+        "c5b0ed5db65051eebd858beaf303809aa815e8e5",
+        "26126068d72408555bcb52977cd669faf660bdf7",
+        "feafcc1c4026d7f55a2c8ce7850d7e12030b5c22"
+      ],
+      "original_answer_scores": {
+        "Answer F1": 0.3095103258320604,
+        "Answer F1 by type": {
+          "extractive": 0.31301015361726403,
+          "abstractive": 0.2273838163019873,
+          "boolean": 0.5555033764209685,
+          "none": 0.17073170731707318
+        }
+      },
+      "recovered_answer_scores": {
+        "Answer F1": 0.31128354557205007,
+        "Answer F1 by type": {
+          "extractive": 0.31615871516971916,
+          "abstractive": 0.2273838163019873,
+          "boolean": 0.5555033764209685,
+          "none": 0.17073170731707318
+        }
+      },
+      "source_sha256": {
+        "manifest.json": "170b37eef1b423feddacc468f83705472f4a6c1a205e35898b844a7c89b08f49",
+        "summary.json": "fcc55856f245c18a710eff8d7d4dee749477ef33cf16c2113ba697ddc1ed8d50",
+        "predictions.jsonl": "f72526e232e2a49224608119e144c14decdae34af54a4c8c3a69002c8cde3917",
+        "responses.jsonl": "34d3eaa07a0e4c9e4bb390f289ea4cd3028c022f033721c9ddc2f85f37c0ad6a"
+      }
+    },
+    "hybrid": {
+      "questions": 1005,
+      "original_empty_answers": 17,
+      "recovered_answers": [
+        {
+          "question_id": "b06512c17d99f9339ffdab12cedbc63501ff527e",
+          "answer": "No"
+        },
+        {
+          "question_id": "4944cd597b836b62616a4e37c045ce48de8c82ca",
+          "answer": "SBERT and SRoBERTa were evaluated on common STS tasks and transfer learning tasks, including MR, CR, SUBJ, and MPQA."
+        },
+        {
+          "question_id": "78a5546e87d4d88e3d9638a0a8cd0b7debf1f09d",
+          "answer": "Macaw is an open-source framework with a modular architecture for Conversational Information Seeking (CIS) research. It supports multi-turn, multi-modal, and mixed-initiative interactions, enabling research for tasks such as document retrieval, question answering, recommendation, and structured data exploration."
+        },
+        {
+          "question_id": "3e88fb3d28593309a307eb97e875575644a01463",
+          "answer": "The baselines compared against FacTweet include LR + Bag-of-words, Tweet2vec, LR + All Features (tweet-level), and LR + All Features (chunk-level)."
+        },
+        {
+          "question_id": "09c86ef78e567033b725fc56b85c5d2602c1a7c3",
+          "answer": "The ensembles were created by simply averaging the predictions from the individual models. The single models were chosen by starting with the best performing model based on validation performance, and then iteratively adding the best performing model not yet in the ensemble if it improved the validation performance, otherwise discarding it. This process is called a greedy ensemble, and it was performed using the INLINEFORM0 BookTest validation dataset."
+        },
+        {
+          "question_id": "f71b52e00e0be80c926f153b9fe0a06dd93af11e",
+          "answer": "The average content score was 3.7, the average creativity score was 3.9, and the average style score was 3.9."
+        },
+        {
+          "question_id": "a616a3f0d244368ec588f04dfbc37d77fda01b4c",
+          "answer": "The 12 typologically diverse languages include major languages such as Mandarin Chinese, Spanish, and Russian, as well as less-resourced ones like Welsh and Kiswahili."
+        }
+      ],
+      "unresolved_question_ids": [
+        "d3aa0449708cc861a51551b128d73e11d62207d2",
+        "6b9b9e5d154cb963f6d921093539490daa5ebbae",
+        "6844683935d0d8f588fa06530f5068bf3e1ed0c0",
+        "506d21501d54a12d0c9fd3dbbf19067802439a04",
+        "d4db7df65aa4ece63e1de813e5ce98ce1b4dbe7f",
+        "1bb7eb5c3d029d95d1abf9f2892c1ec7b6eef306",
+        "c5b0ed5db65051eebd858beaf303809aa815e8e5",
+        "19cf7884c0c509c189b1e74fe92c149ff59e444b",
+        "26126068d72408555bcb52977cd669faf660bdf7",
+        "660284b0a21fe3801e64dc9e0e51da5400223fe3"
+      ],
+      "original_answer_scores": {
+        "Answer F1": 0.3026676664324854,
+        "Answer F1 by type": {
+          "extractive": 0.2993955464938373,
+          "abstractive": 0.22207811866622892,
+          "boolean": 0.5707094728497819,
+          "none": 0.18292682926829268
+        }
+      },
+      "recovered_answer_scores": {
+        "Answer F1": 0.30615436178924216,
+        "Answer F1 by type": {
+          "extractive": 0.3032467912097671,
+          "abstractive": 0.22342386275056222,
+          "boolean": 0.5793301625049544,
+          "none": 0.18292682926829268
+        }
+      },
+      "source_sha256": {
+        "manifest.json": "3a3b2be66ec0fcc5a7e4ef6118dbe9c211ff47e94cf0e02031375c2eebedc165",
+        "summary.json": "033c5482d8eca5efbdb562f946cabe8774e92202d13bfd34b4e7b25cda6a5426",
+        "predictions.jsonl": "b5b2504a5c188c69d9e347d88222279db3b788b422597c552ea0f17cc6f99690",
+        "responses.jsonl": "bfcc1254cbdf7495420be021d24804a806ea3f89323d512c8845b6ac3328f2c9"
+      }
+    },
+    "reranked": {
+      "questions": 1005,
+      "original_empty_answers": 13,
+      "recovered_answers": [
+        {
+          "question_id": "f17ca24b135f9fe6bb25dc5084b13e1637ec7744",
+          "answer": "The model achieves the best macro-average F1-score of 48.82% in predicting implicit discourse relations, outperforming previous neural tensor network models by more than 2 percents and the best previous system by 1 percent."
+        },
+        {
+          "question_id": "6aa2a1e2e3666f2b2a1f282d4cbdd1ca325eb9de",
+          "answer": "The datasets can have labeled and unlabeled examples, depending on the experimental setting."
+        },
+        {
+          "question_id": "b06512c17d99f9339ffdab12cedbc63501ff527e",
+          "answer": "No"
+        },
+        {
+          "question_id": "1062a0506c3691a93bb914171c2701d2ae9621cb",
+          "answer": "The extracted features include sentiment (using EffectWordNet BIBREF13, SenticNet BIBREF14, NRC BIBREF10, and subj_lexicon BIBREF15), morality (based on morality foundation theory BIBREF16 with 10 categories), style (such as question marks, exclamation marks, consecutive characters and letters, links, hashtags, users' mentions, uppercase ratio, and tweet length), and word embeddings (using the $Glove-840B-300d$ BIBREF17 pretrained model). Additionally, emotion vectors are built using word occurrences from NRC lexicon BIBREF10 and SentiSense BIBREF12."
+        },
+        {
+          "question_id": "b962cc817a4baf6c56150f0d97097f18ad6cd9ed",
+          "answer": "The questions are linked to relational understanding competencies, and each question has an associated type that characterizes the required competency."
+        },
+        {
+          "question_id": "09c86ef78e567033b725fc56b85c5d2602c1a7c3",
+          "answer": "The ensembles were created by simply averaging the predictions from the individual models. The single models were chosen using a greedy ensemble method: starting with the best performing model based on validation performance, and then iteratively adding the best performing untried model if it improved the validation performance, otherwise discarding it."
+        }
+      ],
+      "unresolved_question_ids": [
+        "506d21501d54a12d0c9fd3dbbf19067802439a04",
+        "3355918bbdccac644afe441f085d0ffbbad565d7",
+        "1bb7eb5c3d029d95d1abf9f2892c1ec7b6eef306",
+        "c5b0ed5db65051eebd858beaf303809aa815e8e5",
+        "26126068d72408555bcb52977cd669faf660bdf7",
+        "660284b0a21fe3801e64dc9e0e51da5400223fe3",
+        "feafcc1c4026d7f55a2c8ce7850d7e12030b5c22"
+      ],
+      "original_answer_scores": {
+        "Answer F1": 0.31306843929342865,
+        "Answer F1 by type": {
+          "extractive": 0.3211036493354226,
+          "abstractive": 0.218267562743035,
+          "boolean": 0.5919875186541853,
+          "none": 0.1411764705882353
+        }
+      },
+      "recovered_answer_scores": {
+        "Answer F1": 0.3152438433143742,
+        "Answer F1 by type": {
+          "extractive": 0.3228606982804731,
+          "abstractive": 0.21908079126024832,
+          "boolean": 0.6005345272011938,
+          "none": 0.1411764705882353
+        }
+      },
+      "source_sha256": {
+        "manifest.json": "65b5c35a9527f8dc5e0cea0d9d2f378ff4442e552687421196d8a302a76cafe7",
+        "summary.json": "ce14cd329eec36a6376dcc40037334d12ba0d7349ae3f3ac2b0b2ae3cef44459",
+        "predictions.jsonl": "e77896347fe933e90aca1a34e0b6de2b6836fa5af0ef9e11adb78750f274772d",
+        "responses.jsonl": "a1af76bcd9a7a970980c8448e99997f4115d2c04645472891224ca87b4a23df6"
+      }
+    }
+  }
+}

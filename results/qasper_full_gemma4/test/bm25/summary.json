@@ -1,0 +1,17 @@
+{
+  "completed": true,
+  "expected_questions": 1451,
+  "predictions": 1451,
+  "empty_answers": 50,
+  "scores": {
+    "Answer F1": 0.17144669106939592,
+    "Answer F1 by type": {
+      "extractive": 0.21958447907172104,
+      "abstractive": 0.16690224004199397,
+      "boolean": 0.0830697162904891,
+      "none": 0.0
+    },
+    "Evidence F1": 0.23956886975494832,
+    "Missing predictions": 0
+  }
+}

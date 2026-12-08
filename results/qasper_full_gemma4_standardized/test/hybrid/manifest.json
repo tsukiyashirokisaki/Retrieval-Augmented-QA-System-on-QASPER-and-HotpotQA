@@ -1,0 +1,16 @@
+{
+  "split": "test",
+  "method": "hybrid",
+  "model": "gemma4:e4b",
+  "embedding_model": "embeddinggemma:300m",
+  "top_k": 5,
+  "candidate_k": 20,
+  "evidence_max_len": 250,
+  "max_tokens": 512,
+  "temperature": 0.0,
+  "full_split_questions": 1451,
+  "raw_sha256": "e6006f3aae2f5152a55f344e7ccff62e94128ebe962256f7da1af927e96698d0",
+  "chunks_sha256": "d3e2c6d66264ac567504678ca64051957805be0adc57719ae432ad1808cc46a8",
+  "prompt": "team evidence-index prompt v2: exact abstention and boolean wording",
+  "prompt_code_sha256": "9c8df8dd5dc91d33fd9e894cce75f075ac80e24768fcb2ac9492dec64114b426"
+}

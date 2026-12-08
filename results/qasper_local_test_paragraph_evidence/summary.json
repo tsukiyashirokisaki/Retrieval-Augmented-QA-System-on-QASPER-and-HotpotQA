@@ -1,0 +1,81 @@
+{
+  "metric": "paragraph-projected set Evidence F1; best individual reference",
+  "split": "test",
+  "prediction_policy": "All fully present source paragraphs in selected chunks; partial windows count as unmatched predicted units; never use gold labels to select predictions.",
+  "gold_policy": "Whitespace/hyphen normalization; exact source paragraph, or unique in-document fragment of at least 20 characters. Unmatched annotations and figures/tables remain in the denominator.",
+  "empty_policy": "Both prediction and reference empty yields 1, as in the original evaluator.",
+  "common_question_count": 1407,
+  "total_question_count": 1451,
+  "gold_annotation_mapping_counts_across_references": {
+    "exact_paragraph": 5063,
+    "unmatched_text": 221,
+    "figure_or_table": 459,
+    "unique_fragment": 1
+  },
+  "raw_sha256": "e6006f3aae2f5152a55f344e7ccff62e94128ebe962256f7da1af927e96698d0",
+  "chunks_sha256": "ff2b617b114c20e96d70e970bc6d480ed31808a259ac18f12be79b92bc3bb2dd",
+  "source_sha256": {
+    "bm25": {
+      "manifest.json": "b46fd8c9f2503059787c2c7642e61498293ce3952cba69f214e9c3ccb0885864",
+      "summary.json": "c03b0bf08d115d6587bc55026c9c9528f74574210db8c24a075e9c45b650f4af",
+      "predictions.jsonl": "2016a153613f259cee8707e3dd649556e1e830e834f21e5a123662fd6540bb4b",
+      "responses.jsonl": "d4e908318e91c907f6211725c2f2c1eeca9b4bc07e4c811f17f020ca4e4f0a89"
+    },
+    "dense": {
+      "manifest.json": "2ebbc906eb55911c7528ac4121a8910a7902eff16a93c4eed07f440fe1def563",
+      "summary.json": "ad20c1f6316496bb86980c3d7ba575dd07af1f014008dfe6c01e382fe54f9c55",
+      "predictions.jsonl": "7862fb8337520fbc8447ef55ca67e01763c381f884d7e3e14a2c8b124059ef2e",
+      "responses.jsonl": "d4d3cae9d885ecb253b901d9d12ff6f5676760ec6ea1557d0696a9600a6c79fc"
+    },
+    "hybrid": {
+      "manifest.json": "3851e0a28468bdb1d019e3e3cf701e68a6152162c7c38dcaeb8ce381d928d87c",
+      "summary.json": "8b1850a3ae695ac5210fe5893fa424d152e8549309b3c9863c0ae11c97b408b8",
+      "predictions.jsonl": "20a1258c70956386addff9fae564c8e3727df8d99a027cf5e6801aad1b528501",
+      "responses.jsonl": "ef361330f7fc29160b6e1ead3581b31d42edc91d276c742d629e598330d243cc"
+    },
+    "reranked": {
+      "manifest.json": "9af53a5bab5961e9e03e91a3f527cbbe82bae5d7f68ed34cd0b6109196567e33",
+      "summary.json": "4c05cf60b5b1a493768ca3efc74fcd3c35051ee4556387d290c55548ffb33f61",
+      "predictions.jsonl": "0336deb6e2a15060cb71f003159c9007639919e206e88fc348306c9b690ac60e",
+      "responses.jsonl": "a15279ad36825f67d7f0e45f7c92197cc0658e92332b840268eed320b3da288d"
+    }
+  },
+  "methods": {
+    "bm25": {
+      "questions": 1451,
+      "unparseable_selections": 17,
+      "partial_paragraph_units": 14,
+      "legacy_exact_text_f1_all": 0.21338823899127138,
+      "projected_f1_all_recorded_selections": 0.32172256995722953,
+      "legacy_exact_text_f1_common": 0.21603387925349546,
+      "paragraph_projected_f1_common": 0.32427178492458597
+    },
+    "dense": {
+      "questions": 1451,
+      "unparseable_selections": 19,
+      "partial_paragraph_units": 9,
+      "legacy_exact_text_f1_all": 0.2668839317779197,
+      "projected_f1_all_recorded_selections": 0.4006880037706648,
+      "legacy_exact_text_f1_common": 0.2706102238875348,
+      "paragraph_projected_f1_common": 0.4061516960400693
+    },
+    "hybrid": {
+      "questions": 1451,
+      "unparseable_selections": 21,
+      "partial_paragraph_units": 10,
+      "legacy_exact_text_f1_all": 0.23486642540398572,
+      "projected_f1_all_recorded_selections": 0.3593017053407189,
+      "legacy_exact_text_f1_common": 0.23628845055284287,
+      "paragraph_projected_f1_common": 0.36273673345642693
+    },
+    "reranked": {
+      "questions": 1451,
+      "unparseable_selections": 19,
+      "partial_paragraph_units": 12,
+      "legacy_exact_text_f1_all": 0.25521971710806995,
+      "projected_f1_all_recorded_selections": 0.38738485358463465,
+      "legacy_exact_text_f1_common": 0.2591735201543304,
+      "paragraph_projected_f1_common": 0.39170641107804033
+    }
+  }
+}

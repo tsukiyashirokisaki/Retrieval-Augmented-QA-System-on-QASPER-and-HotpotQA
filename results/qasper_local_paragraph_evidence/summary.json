@@ -1,0 +1,79 @@
+{
+  "metric": "paragraph-projected set Evidence F1; best individual reference",
+  "prediction_policy": "All fully present source paragraphs in selected chunks; partial windows count as unmatched predicted units; never use gold labels to select predictions.",
+  "gold_policy": "Whitespace/hyphen normalization; exact source paragraph, or unique in-document fragment of at least 20 characters. Unmatched annotations and figures/tables remain in the denominator.",
+  "empty_policy": "Both prediction and reference empty yields 1, as in the original evaluator.",
+  "common_question_count": 971,
+  "total_question_count": 1005,
+  "gold_annotation_mapping_counts_across_references": {
+    "exact_paragraph": 2426,
+    "figure_or_table": 253,
+    "unmatched_text": 129
+  },
+  "raw_sha256": "0b0e58ae28ea6f70b6dd32ba3f5a782a584d1a58db52a7d3335390d59cc93189",
+  "chunks_sha256": "1ff36593f0e663488c520067bfb2e0fb590a175f1329d3d6900c3c70a1b6b34b",
+  "source_sha256": {
+    "bm25": {
+      "manifest.json": "8898a020fbec5f5b80c2829ec8562145667145b3cc59fc1b7cc0fc6fc096faa0",
+      "summary.json": "0fc11ae3aaacdb91a4c92f9b32d50a7bbf01cc1665a609eaa50239aeaa94d26f",
+      "predictions.jsonl": "e1336e5198fa8540c687ae0c02c4f2d754374c0516e138842bca1b1c6f8a1538",
+      "responses.jsonl": "636ca6a90cf168b8931f744564e7899652349a1d69b08302772d8a4f9dd29537"
+    },
+    "dense": {
+      "manifest.json": "170b37eef1b423feddacc468f83705472f4a6c1a205e35898b844a7c89b08f49",
+      "summary.json": "fcc55856f245c18a710eff8d7d4dee749477ef33cf16c2113ba697ddc1ed8d50",
+      "predictions.jsonl": "f72526e232e2a49224608119e144c14decdae34af54a4c8c3a69002c8cde3917",
+      "responses.jsonl": "34d3eaa07a0e4c9e4bb390f289ea4cd3028c022f033721c9ddc2f85f37c0ad6a"
+    },
+    "hybrid": {
+      "manifest.json": "3a3b2be66ec0fcc5a7e4ef6118dbe9c211ff47e94cf0e02031375c2eebedc165",
+      "summary.json": "033c5482d8eca5efbdb562f946cabe8774e92202d13bfd34b4e7b25cda6a5426",
+      "predictions.jsonl": "b5b2504a5c188c69d9e347d88222279db3b788b422597c552ea0f17cc6f99690",
+      "responses.jsonl": "bfcc1254cbdf7495420be021d24804a806ea3f89323d512c8845b6ac3328f2c9"
+    },
+    "reranked": {
+      "manifest.json": "65b5c35a9527f8dc5e0cea0d9d2f378ff4442e552687421196d8a302a76cafe7",
+      "summary.json": "ce14cd329eec36a6376dcc40037334d12ba0d7349ae3f3ac2b0b2ae3cef44459",
+      "predictions.jsonl": "e77896347fe933e90aca1a34e0b6de2b6836fa5af0ef9e11adb78750f274772d",
+      "responses.jsonl": "a1af76bcd9a7a970980c8448e99997f4115d2c04645472891224ca87b4a23df6"
+    }
+  },
+  "methods": {
+    "bm25": {
+      "questions": 1005,
+      "unparseable_selections": 13,
+      "partial_paragraph_units": 20,
+      "legacy_exact_text_f1_all": 0.22128193618374295,
+      "projected_f1_all_treating_unparseable_as_empty": 0.29898462256509484,
+      "legacy_exact_text_f1_common": 0.22697049007689152,
+      "paragraph_projected_f1_common": 0.30273170896072504
+    },
+    "dense": {
+      "questions": 1005,
+      "unparseable_selections": 12,
+      "partial_paragraph_units": 11,
+      "legacy_exact_text_f1_all": 0.2670578186760434,
+      "projected_f1_all_treating_unparseable_as_empty": 0.36635839372288703,
+      "legacy_exact_text_f1_common": 0.26919990501485436,
+      "paragraph_projected_f1_common": 0.36734313665448143
+    },
+    "hybrid": {
+      "questions": 1005,
+      "unparseable_selections": 17,
+      "partial_paragraph_units": 16,
+      "legacy_exact_text_f1_all": 0.23905023753413385,
+      "projected_f1_all_treating_unparseable_as_empty": 0.3338053637032427,
+      "legacy_exact_text_f1_common": 0.2463908225765237,
+      "paragraph_projected_f1_common": 0.3405846795624019
+    },
+    "reranked": {
+      "questions": 1005,
+      "unparseable_selections": 13,
+      "partial_paragraph_units": 19,
+      "legacy_exact_text_f1_all": 0.2599426011130646,
+      "projected_f1_all_treating_unparseable_as_empty": 0.35566252737108983,
+      "legacy_exact_text_f1_common": 0.26544007633226563,
+      "paragraph_projected_f1_common": 0.3595494593096089
+    }
+  }
+}
