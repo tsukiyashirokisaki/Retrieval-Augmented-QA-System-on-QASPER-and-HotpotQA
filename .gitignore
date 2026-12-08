@@ -214,3 +214,7 @@ data/*
 predictions/
 *.tar.gz
 artifacts/
+
+# Local QASPER experiment outputs; report CSVs live under predictions/qasper/.
+/results/qasper*/
+/results/retrieval_qasper*/

@@ -7,7 +7,10 @@
 
 ### Section 2.2 Proposed Approach
 - `data_preprocessing/prepare_qasper.py::prepare_split()` and `data_preprocessing/prepare_hotpotqa.py::prepare_split()` create dataset-specific section records, questions, and chunk/evidence mappings.
-- `data_preprocessing/chunking.py::build_chunks()` splits source sections into retrieval units; `data_preprocessing/section_parser.py` parses paper sections; `data_preprocessing/qasper_annotations.py` and `hotpotqa_annotations.py` map gold evidence to chunks.
+- `data_preprocessing/chunking.py::build_chunks()` splits source sections into retrieval units. Chunking is dataset-specific:
+  - **QASPER:** paragraph-aware. The reported experiments used chunks that packed short paragraphs toward a 256-token target. The current chunker keeps each normal paragraph separate; paragraphs exceeding 384 tokens are split into windows with 48-token overlap. Tokens are counted with the all-MiniLM-L6-v2 tokenizer, and each chunk retains its source paragraph references.
+  - **HotpotQA:** one source sentence per chunk, so chunk IDs align with the (title, sentence index) supporting-fact annotations.
+  `data_preprocessing/section_parser.py` parses paper sections; `data_preprocessing/qasper_annotations.py` and `hotpotqa_annotations.py` map gold evidence to chunks.
 - `data_preprocessing/load_processed_data.py::load_processed_split()` reads prepared split artifacts. Preprocessing outputs are generated under `data_preprocessing/data/processed/` and are not committed here.
 - `retrieval/bm25.py::BM25Retriever` implements sparse BM25 retrieval.
 - `retrieval/dense.py::DenseRetriever` embeds queries and chunks through Ollama and supports a local NumPy embedding cache; `retrieval/build_embeddings.py` builds that cache.
@@ -38,7 +41,7 @@
 | Component | Written or modified by the team | Reused / adapted from |
 |---|---|---|
 | Preprocessing, chunking, evidence-to-chunk mapping (`data_preprocessing/`) | Written by the team | Dataset files from QASPER / HotpotQA |
-| `retrieval/bm25.py` | BM25 indexing and ranking implementation | BM25 method described by Robertson and Zaragoza (2009); Python standard library |
+| `retrieval/bm25.py` | Written by the team | None (Okapi BM25 implemented from scratch following Robertson and Zaragoza, 2009) |
 | `retrieval/dense.py`, `build_embeddings.py`, `fusion.py`, `pipeline.py` | Written by the team | Ollama + `embeddinggemma:300m` |
 | `retrieval/vector_db.py`, `index_vectors.py` | Written by the team | PostgreSQL, pgvector |
 | `retrieval/reranker.py` | Wrapper, candidate handling | `cross-encoder/ms-marco-MiniLM-L6-v2` |
@@ -59,7 +62,7 @@ team reviewed all generated code against the project requirements.
 - Hardware: HotpotQA QA ran on a GTX 1660 Ti / Core i7-9750H machine and QASPER on an RTX 4050 / Ryzen 7 7435HS machine, so latencies are not comparable across benchmarks.
 
 ### Section 3.3 Evaluation Metrics
-- `query/evaluate_qasper.py::evaluate()` scores QASPER answers and evidence. `query/evaluate_hotpot.py::eval()` scores HotpotQA answers and supporting facts. `query/evaluate_qasper_all.py` aggregates QASPER split evaluations. These evaluation codes are mainly adopted from the original repo.
+- `query/evaluate_qasper.py::evaluate()` scores QASPER answers and evidence. `query/evaluate_hotpot.py::eval()` scores HotpotQA answers and supporting facts. `query/evaluate_qasper_all.py` builds the QASPER report CSVs from run summaries and paragraph-evidence rescoring. The dataset evaluators are mainly adopted from the original repositories.
 
 ### Section 4.1 QASPER Results
 
@@ -228,8 +231,8 @@ are excluded from metric averages. Use `--limit 0` for all questions.
 The default data root is `data_preprocessing/data/processed/`; override it with
 `--processed-dir`. Full results and Recall/Precision/MRR at k are saved under
 `artifacts/dataset_retrieval/<dataset>/<split>/`, replacing the previous run.
-BM25 runs locally. Dense/hybrid require Ollama and the default embedding model
-`embeddinggemma:300m` (`ollama pull embeddinggemma:300m`). HotpotQA queries are restricted to IDs present
+BM25 runs locally. Dense/hybrid require Ollama and `embeddinggemma:300m`
+(`ollama pull embeddinggemma:300m`). HotpotQA queries are restricted to IDs present
 in the processed split, so quick runs stay aligned with the indexed corpus. For full
 evaluation, preprocess the full split with `python data_preprocessing/prepare_hotpotqa.py`
 before running `run_e2equery.py`.
@@ -348,13 +351,23 @@ bash scripts/run_experiment_qasper.sh
 bash scripts/run_experiment_hotpot.sh
 ```
 
+After completing the [QASPER setup](#setup), the QASPER script runs the full
+report workflow: data preparation when needed, embedding cache and pgvector
+indexing, retrieval, QA, evidence rescoring, and CSV generation. It writes to a
+new timestamped `results/qasper_report_*` directory. Set `QASPER_RUN_DIR` to
+choose a different new directory, `QASPER_CACHE_DIR` to reuse an embedding
+cache, or `PYTHON` to select the Python executable. The script will not reuse
+an existing run directory. If interrupted, individual QA commands in the guide
+can resume their matching outputs.
+
 ## 8. Evaluate Results
 
-Use the QASPER experiment guide below to score full-split QASPER runs and
-paragraph-projected evidence. To evaluate HotpotQA predictions, run:
+For QASPER's four-method, full-split evaluation and paragraph-projected evidence
+scoring used in the final table, follow the [QASPER experiment guide](#qasper-experiment-guide)
+below. To evaluate HotpotQA predictions, run:
 
 ```sh
-OUTPUT_CSV=artifacts/hotpot_evaluation.csv bash scripts/evaluate_hotpot.sh
+bash scripts/evaluate_hotpot.sh
 ```
 
 Evaluate Subset 
@@ -434,6 +447,9 @@ The Ollama context setting must be present when the server starts; check its
 log for prompt truncation. The reranker commands below use the CPU.
 
 ### Prepare QASPER and index embeddings
+
+The following manual steps are alternatives to running
+`bash scripts/run_experiment_qasper.sh` after setup.
 
 ```bash
 python data_preprocessing/prepare_qasper.py
@@ -524,6 +540,29 @@ scores and a common subset excluding questions with unparseable evidence
 selections. The originally reported validation Answer F1 also used
 `scripts/qasper_recover_answers.py` to recover answers from valid JSON that an
 older parser had discarded; current runs use the updated parser directly.
+
+### Generate QASPER CSV tables
+
+After the retrieval and QA runs and both evidence-rescoring commands complete,
+generate the two report-format CSVs from their summaries:
+
+```bash
+python query/evaluate_qasper_all.py \
+  --retrieval-summary results/qasper/retrieval_all/qasper/validation/summary.json \
+  --reranked-summary results/qasper/retrieval_reranked/qasper/validation/summary.json \
+  --qa-root results/qasper/qa \
+  --validation-evidence results/qasper/validation_paragraph_evidence/summary.json \
+  --test-evidence results/qasper/test_paragraph_evidence/summary.json \
+  --output-dir artifacts/qasper_csv
+```
+
+This writes `qasper_retrieval.csv` and `qasper_end_to_end.csv` to a fresh output
+directory and checks that the evidence audits match the QA files. For the older
+reported validation run, additionally supply
+`--validation-answer-recovery <path-to-answer-recovery-audit.json>`; fresh runs
+using the updated parser do not need that audit. The original run artifacts and
+audit are local and are not committed, so exact reconstruction of the submitted
+CSVs requires those original files.
 
 ### Reproducibility and tests
 
