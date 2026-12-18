@@ -1,4 +1,6 @@
-# CS6400 Project: Code and Evidence Guide
+# Retrieval-Augmented QA System on QASPER and HotpotQA
+
+*Georgia Tech CS6400 course project: code and evidence guide*
 
 ## Report-to-code map
 
